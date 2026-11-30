@@ -24,6 +24,7 @@ from pathlib import Path
 DEVICE = "cmcc_rax3000me-256m"
 UBOOT = "mt7981_cmcc_rax3000me-nand-256m"
 ENV_NAME = "cmcc_rax3000me-256m"
+DTS_NAME = "mt7981b-cmcc-rax3000me-256m"
 BEGIN = "# BEGIN local RAX3000Me 256MiB NAND v1\n"
 END = "# END local RAX3000Me 256MiB NAND v1\n"
 
@@ -97,10 +98,13 @@ def main():
 
     require("mt7981-cmcc-rax3000m-nand-256m.dts" in patch437,
             "437 patch does not provide the 256MiB U-Boot DTS")
-    require((dts_dir / "mt7981b-cmcc-rax3000m-nand-256m.dtso").is_file(),
-            "missing Linux 256MiB overlay from the 3000M script")
     require((dts_dir / "mt7981b-cmcc-rax3000me-nousb.dtso").is_file(),
             "missing RAX3000Me overlay")
+    full_dts_src = Path(__file__).resolve().parent / "data" / f"{DTS_NAME}.dts"
+    require(full_dts_src.is_file(), f"missing bundled DTS: {full_dts_src}")
+    full_dts = full_dts_src.read_text()
+    require("spi_nand" in full_dts and "0xfa80000" in full_dts,
+            "bundled DTS does not contain the 256MiB NAND layout")
 
     clean_image = remove_owned_block(image, "filogic.mk")
     clean_uboot = remove_owned_block(uboot, "U-Boot Makefile")
@@ -110,9 +114,8 @@ def main():
     profile = f"""define Device/{DEVICE}
   DEVICE_MODEL := RAX3000Me
   DEVICE_VARIANT := 256MiB NAND mod
-  DEVICE_DTS := mt7981b-cmcc-rax3000me
+  DEVICE_DTS := mt7981b-cmcc-rax3000me-256m
   $(call Device/cmcc_rax3000m_common)
-  DEVICE_DTS_OVERLAY := mt7981b-cmcc-rax3000m-nand-256m mt7981b-cmcc-rax3000me-nousb
   SUPPORTED_DEVICES := cmcc,rax3000me
   ARTIFACTS := nand-preloader.bin nand-bl31-uboot.fip
   ARTIFACT/nand-preloader.bin := mt7981-bl2 spim-nand-ddr4
@@ -182,6 +185,7 @@ TARGET_DEVICES += {DEVICE}
     })
 
     generated = {
+        dts_dir / f"{DTS_NAME}.dts": full_dts,
         patch_dir / "475-add-cmcc_rax3000me-256m.patch": boot_patch,
     }
     for path, content in generated.items():
