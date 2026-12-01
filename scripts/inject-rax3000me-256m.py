@@ -184,6 +184,14 @@ TARGET_DEVICES += {DEVICE}
     env = env.replace("-nand-ddr4-preloader.bin", "-nand-preloader.bin")
     env = env.replace("-nand-ddr4-bl31-uboot.fip", "-nand-bl31-uboot.fip")
 
+    # The reset button is the only entry point that does not depend on the
+    # (stale) environment stored in UBI, so make sure U-Boot can actually read
+    # it: upstream leaves CONFIG_BUTTON off, and without it `button reset`
+    # silently fails.
+    for opt in ("CONFIG_BUTTON=y", "CONFIG_BUTTON_GPIO=y", "CONFIG_CMD_BUTTON=y"):
+        if opt not in defconfig.splitlines():
+            defconfig += opt + "\n"
+
     boot_dts = """// SPDX-License-Identifier: GPL-2.0-only
 
 /dts-v1/;
@@ -192,6 +200,10 @@ TARGET_DEVICES += {DEVICE}
 / {
 \tmodel = "CMCC RAX3000Me (256MiB NAND)";
 \tcompatible = "cmcc,rax3000me", "mediatek,mt7981";
+
+\tconfig {
+\t\tbootcmd = "if button reset ; then if tftpboot $loadaddr $bootfile ; then if iminfo $loadaddr ; then bootm $loadaddr#config-1#mt7981b-cmcc-rax3000me-nousb ; fi ; fi ; fi ; run bootcmd";
+\t};
 };
 
 &eth {
