@@ -157,6 +157,13 @@ TARGET_DEVICES += {DEVICE}
                                   "mt7981_cmcc_rax3000me-nand-256m")
     defconfig = defconfig.replace('CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="defenvs/cmcc_rax3000me-nand-ddr4_env"',
                                   f'CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="defenvs/{ENV_NAME}_env"')
+    # bootdelay_process() runs menu_show() *before* cli_process_fdt(), so an
+    # autoboot menu would take over before /config/bootcmd is consulted.
+    defconfig = replace_one(
+        defconfig,
+        "CONFIG_AUTOBOOT_MENU_SHOW=y",
+        "# CONFIG_AUTOBOOT_MENU_SHOW is not set",
+        "CONFIG_AUTOBOOT_MENU_SHOW (off, so /config/bootcmd wins)")
 
     env = extract_added_file(patch474, "defenvs/cmcc_rax3000me-nand-ddr4_env")
     env = replace_one(env,
@@ -177,8 +184,8 @@ TARGET_DEVICES += {DEVICE}
     env = replace_one(
         env,
         "_init_env=setenv _init_env ; run ubi_create_env ; saveenv ; saveenv",
-        "_init_env=setenv _init_env ; run ubi_create_env ; ubi check ubootenv && saveenv",
-        "_init_env (save only after the env volume exists)")
+        "_init_env=setenv _init_env ; echo env-init-skipped",
+        "_init_env (migration build: never write env)")
     env = env.replace("immortalwrt-mediatek-filogic-cmcc_rax3000me-",
                       f"immortalwrt-mediatek-filogic-{DEVICE}-")
     env = env.replace("-nand-ddr4-preloader.bin", "-nand-preloader.bin")
@@ -202,7 +209,7 @@ TARGET_DEVICES += {DEVICE}
 \tcompatible = "cmcc,rax3000me", "mediatek,mt7981";
 
 \tconfig {
-\t\tbootcmd = "if button reset ; then if tftpboot $loadaddr $bootfile ; then if iminfo $loadaddr ; then bootm $loadaddr#config-1#mt7981b-cmcc-rax3000me-nousb ; fi ; fi ; fi ; run bootcmd";
+\t\tbootcmd = "setenv autostart no ; if button reset ; then if tftpboot $loadaddr $bootfile ; then if iminfo $loadaddr ; then bootm $loadaddr#config-1#mt7981b-cmcc-rax3000me-nousb ; fi ; fi ; fi ; run bootcmd";
 \t};
 };
 
