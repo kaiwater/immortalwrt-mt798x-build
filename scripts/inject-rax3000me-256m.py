@@ -163,6 +163,22 @@ TARGET_DEVICES += {DEVICE}
                       "bootconf=config-1#mt7981b-cmcc-rax3000m-nand#mt7981b-cmcc-rax3000me-nousb",
                       "bootconf=config-1#mt7981b-cmcc-rax3000me-nousb",
                       "bootconf")
+    # Never erase the whole UBI just because an env volume is missing. On this
+    # board the existing UBI already holds a working recovery + fit; falling
+    # back to `run ubi_format` (ubi detach ; mtd erase ubi) would destroy it.
+    env = replace_one(
+        env,
+        "ubi_create_env=ubi check ubootenv || ubi create ubootenv 0x100000 dynamic "
+        "|| run ubi_format ; ubi check ubootenv2 || ubi create ubootenv2 0x100000 "
+        "dynamic || run ubi_format",
+        "ubi_create_env=ubi check ubootenv || ubi create ubootenv 0x100000 dynamic ; "
+        "ubi check ubootenv2 || ubi create ubootenv2 0x100000 dynamic",
+        "ubi_create_env (drop ubi_format fallback)")
+    env = replace_one(
+        env,
+        "_init_env=setenv _init_env ; run ubi_create_env ; saveenv ; saveenv",
+        "_init_env=setenv _init_env ; run ubi_create_env ; ubi check ubootenv && saveenv",
+        "_init_env (save only after the env volume exists)")
     env = env.replace("immortalwrt-mediatek-filogic-cmcc_rax3000me-",
                       f"immortalwrt-mediatek-filogic-{DEVICE}-")
     env = env.replace("-nand-ddr4-preloader.bin", "-nand-preloader.bin")
