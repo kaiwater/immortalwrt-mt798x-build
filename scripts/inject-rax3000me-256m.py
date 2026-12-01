@@ -116,6 +116,11 @@ def main():
   DEVICE_VARIANT := 256MiB NAND mod
   DEVICE_DTS := mt7981b-cmcc-rax3000me-256m
   $(call Device/cmcc_rax3000m_common)
+  # The common recipe ships the 114MiB nand overlay, which would override the
+  # ubi partition back to 0x7200000. The base DTS already carries the 256MiB
+  # layout, so only keep the no-usb overlay (it is idempotent) to match the
+  # stock U-Boot bootconf.
+  DEVICE_DTS_OVERLAY := mt7981b-cmcc-rax3000me-nousb
   SUPPORTED_DEVICES := cmcc,rax3000me
   ARTIFACTS := nand-preloader.bin nand-bl31-uboot.fip
   ARTIFACT/nand-preloader.bin := mt7981-bl2 spim-nand-ddr4
@@ -156,7 +161,7 @@ TARGET_DEVICES += {DEVICE}
     env = extract_added_file(patch474, "defenvs/cmcc_rax3000me-nand-ddr4_env")
     env = replace_one(env,
                       "bootconf=config-1#mt7981b-cmcc-rax3000m-nand#mt7981b-cmcc-rax3000me-nousb",
-                      "bootconf=config-1#mt7981b-cmcc-rax3000m-nand-256m#mt7981b-cmcc-rax3000me-nousb",
+                      "bootconf=config-1#mt7981b-cmcc-rax3000me-nousb",
                       "bootconf")
     env = env.replace("immortalwrt-mediatek-filogic-cmcc_rax3000me-",
                       f"immortalwrt-mediatek-filogic-{DEVICE}-")
