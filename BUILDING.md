@@ -40,7 +40,7 @@ cp ../defconfig/<device>.config .config
 sed -i 's|^CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT=.*|CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/opt/go-bootstrap"|' .config
 grep -q '^CONFIG_CCACHE=y' .config || echo 'CONFIG_CCACHE=y' >> .config
 sed -i '/^CONFIG_CCACHE_DIR=/d' .config
-echo 'CONFIG_CCACHE_DIR="/mnt/qnap/ccache"' >> .config
+echo 'CONFIG_CCACHE_DIR="/mnt/build/ccache"' >> .config
 
 make defconfig
 

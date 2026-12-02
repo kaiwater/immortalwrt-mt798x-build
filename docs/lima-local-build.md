@@ -9,23 +9,23 @@
 
 | 项目 | 值 |
 | --- | --- |
-| Lima 实例 | `qnap-test`（`limactl shell qnap-test`） |
+| Lima 实例 | `lima-build`（`limactl shell lima-build`） |
 | 后端 / 架构 | Apple Virtualization (vz) / aarch64 |
 | 规格 | 8 vCPU / 8 GiB RAM / 20 GiB 系统盘 |
-| 构建盘 | `/mnt/qnap`，iSCSI multipath + ext4，约 300 GiB |
-| 共享下载 | `/mnt/qnap/dl` |
-| ccache | `/mnt/qnap/ccache` |
-| 日志 | `/mnt/qnap/logs` |
-| Go 引导编译器 | `/opt/go-bootstrap` → `/mnt/qnap/toolchains/go-bootstrap`（go1.24.13 linux-arm64） |
+| 构建盘 | `/mnt/build`，iSCSI multipath + ext4，约 300 GiB |
+| 共享下载 | `/mnt/build/dl` |
+| ccache | `/mnt/build/ccache` |
+| 日志 | `/mnt/build/logs` |
+| Go 引导编译器 | `/opt/go-bootstrap` → `/mnt/build/toolchains/go-bootstrap`（go1.24.13 linux-arm64） |
 
-构建目录全部落在 `/mnt/qnap`，系统盘只放 VM 本身。
+构建目录全部落在 `/mnt/build`，系统盘只放 VM 本身。
 
 ## 2. 目录与仓库关联
 
 | 路径 | 远端 | 分支 | 用途 |
 | --- | --- | --- | --- |
-| `/mnt/qnap/projects/wrt/wrt-build` | `kaiwater/immortalwrt-mt798x-build` | `main` | **配置 / workflow / 脚本 / patches**（`git pull` 同步） |
-| `/mnt/qnap/projects/wrt/rax-src` | `chasey-dev/immortalwrt-mt798x-rebase` | `25.12` | 源码树；本地构建使用，可保留本地补丁 |
+| `/mnt/build/projects/wrt/wrt-build` | `kaiwater/immortalwrt-mt798x-build` | `main` | **配置 / workflow / 脚本 / patches**（`git pull` 同步） |
+| `/mnt/build/projects/wrt/rax-src` | `chasey-dev/immortalwrt-mt798x-rebase` | `25.12` | 源码树；本地构建使用，可保留本地补丁 |
 
 关系要点：
 
@@ -72,8 +72,8 @@ openclash 变体在 `feeds install` 之后、`make defconfig` 之前需要执行
 要和 CI（clone chasey-dev）以及 rax3000 系列保持一致，请用 chasey-dev 树 + 本仓库的 `defconfig/redmi-ax6000-stock*.config` 构建；AX6000 的 device 定义上游自带，`scripts/prepare-openclash.sh` 同样适用。
 
 ```sh
-cd /mnt/qnap/projects/wrt/rax-src      # chasey-dev 25.12
-cp /mnt/qnap/projects/wrt/wrt-build/defconfig/redmi-ax6000-stock.config .config
+cd /mnt/build/projects/wrt/rax-src      # chasey-dev 25.12
+cp /mnt/build/projects/wrt/wrt-build/defconfig/redmi-ax6000-stock.config .config
 # 注入 CCACHE / GOLANG_EXTERNAL_BOOTSTRAP_ROOT 后
 make defconfig && make -j8
 ```
@@ -87,24 +87,24 @@ make defconfig && make -j8
 先同步配置仓库：
 
 ```sh
-limactl shell qnap-test
-cd /mnt/qnap/projects/wrt/wrt-build
+limactl shell lima-build
+cd /mnt/build/projects/wrt/wrt-build
 git pull --ff-only
 ```
 
 再构建（脚本会校验 6.12.116、注入 ccache / Go 引导，并写入版本标记）：
 
 ```sh
-./scripts/build-ax6000.sh passwall  /mnt/qnap/projects/wrt/rax-src
-./scripts/build-ax6000.sh openclash /mnt/qnap/projects/wrt/rax-src
+./scripts/build-ax6000.sh passwall  /mnt/build/projects/wrt/rax-src
+./scripts/build-ax6000.sh openclash /mnt/build/projects/wrt/rax-src
 ```
 
 后台构建示例（日志落到 QNAP）：
 
 ```sh
 TS=$(date +%Y%m%d-%H%M%S)
-LOG=/mnt/qnap/logs/redmi-ax6000-build-$TS.log
-nohup ./scripts/build-ax6000.sh passwall /mnt/qnap/projects/wrt/rax-src > "$LOG" 2>&1 &
+LOG=/mnt/build/logs/redmi-ax6000-build-$TS.log
+nohup ./scripts/build-ax6000.sh passwall /mnt/build/projects/wrt/rax-src > "$LOG" 2>&1 &
 ```
 
 产物：
@@ -136,8 +136,8 @@ bin/targets/mediatek/filogic/
 | --- | --- | --- |
 | 源码 | `rax-src` 工作区（含本地补丁） | 重新 clone `chasey-dev` 25.12 |
 | 配置来源 | `wrt-build` 的 `defconfig/` | 触发 ref 的 checkout 里的 `defconfig/` |
-| 下载缓存 | `/mnt/qnap/dl`（symlink 到 `dl`） | `openwrt/dl` 的 Actions cache |
-| 编译缓存 | `/mnt/qnap/ccache` | `openwrt/.ccache` 的 Actions cache |
+| 下载缓存 | `/mnt/build/dl`（symlink 到 `dl`） | `openwrt/dl` 的 Actions cache |
+| 编译缓存 | `/mnt/build/ccache` | `openwrt/.ccache` 的 Actions cache |
 | 增量缓存 | 树内 `staging_dir` / `build_dir` | `openwrt/staging_dir` 的 Actions cache |
 | AX6000 device 定义 | 上游 chasey-dev 自带 | 上游 chasey-dev 自带 |
 | 触发 | 手动 | `workflow_dispatch` |
@@ -183,7 +183,7 @@ make package/feeds/packages/golang-bootstrap/host/compile -j8
 make -j8
 ```
 
-`/opt/go-bootstrap` 在 VM 里已软链到 `/mnt/qnap/toolchains/go-bootstrap`，版本为 go1.24.13 linux-arm64。
+`/opt/go-bootstrap` 在 VM 里已软链到 `/mnt/build/toolchains/go-bootstrap`，版本为 go1.24.13 linux-arm64。
 
 > `CONFIG_CCACHE_DIR` 与 `CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT` 都是**本机专属**，不要写进提交的 `defconfig/`。
 
@@ -201,8 +201,8 @@ openclash 变体可容纳 GeoIP+GeoSite（约 18 MB），三件套约 22.5 MB �
 
 产物归档：
 
-- VM 内：`/mnt/qnap/out/redmi-ax6000-<variant>-<时间>/`
-- 取到 Mac：`limactl copy qnap-test:/mnt/qnap/out/<目录> ~/Downloads/`
+- VM 内：`/mnt/build/out/redmi-ax6000-<variant>-<时间>/`
+- 取到 Mac：`limactl copy lima-build:/mnt/build/out/<目录> ~/Downloads/`
 - GitHub Release：`redmi-ax6000-passwall-*` / `redmi-ax6000-openclash-*`
 
 ## 6.1.1 Release 命名

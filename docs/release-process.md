@@ -8,7 +8,7 @@
 
 - 使用 chasey-dev 25.12（kernel 6.12.116）
 - 产物在 `<tree>/bin/targets/mediatek/filogic/`
-- 归档到 `/mnt/qnap/out/<variant>/`，生成 `SHA256SUMS`、`RELEASE.txt`
+- 归档到 `/mnt/build/out/<variant>/`，生成 `SHA256SUMS`、`RELEASE.txt`
 
 ## 固件版本标记
 
