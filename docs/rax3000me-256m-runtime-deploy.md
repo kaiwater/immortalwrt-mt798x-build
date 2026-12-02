@@ -91,6 +91,82 @@ ls -l /etc/openclash/core/clash_meta                  # 应存在，约 13M
 
 ## 4. 路径 B：从 114MiB 布局完整迁移
 
+> 典型场景：设备当前运行 **stock OpenWrt / ImmortalWrt**，BL2（preloader）和 FIP（U-Boot）
+> 都是原厂或旧版本，ubi 只有 114 MiB。迁移只替换 **FIP**，**不动 BL2**。
+
+### 4.0 从 stock OpenWrt 的 BL2/FIP 迁移：注意事项与安全流程
+
+#### 先理解三个分区
+
+```text
+bl2   0x000000 + 0x100000   ← stock 的 preloader（DDR 初始化 + 加载 FIP）
+fip   0x380000 + 0x200000   ← stock 的 BL31 + U-Boot（本次只替换这个）
+ubi   0x580000 + 0x0720000  ← stock 的系统（迁移后会变成 0x0fa80000）
+```
+
+**为什么只写 FIP**：
+
+- BL2 负责 DDR 初始化。stock BL2 已经能在本机跑起来，说明它和内存类型匹配；
+  我们的 FIP 只是 BL31 + U-Boot，跑在 BL2 初始化好的 DRAM 上。
+- 我们附带的 BL2 是 **DDR4 版**。stock 机器可能是 DDR3，写错必砖。
+  所以正常流程 **不写 BL2**。
+
+#### 写 FIP 前的安全闸门
+
+```text
+[ ] cat /tmp/sysinfo/model        = CMCC RAX3000Me
+[ ] /proc/mtd 里 fip 分区 offset = 3670016 (0x380000)、size = 2097152
+[ ] 已用 sysupgrade -b 备份配置，并取回本地
+[ ] 已 dd 出旧 fip（2 MiB），保存到本地
+[ ] 输入文件 sha256 与清单一致
+[ ] 供电稳定（UPS 或确认不会断电）；写 FIP 过程中断电是唯一会砖的操作
+[ ] 如果条件允许，接好串口（115200 8N1，GND/TX/RX）
+```
+
+#### 安全流程
+
+```text
+1) 备份
+   sysupgrade -b /tmp/backup.tar.gz        # 取回本地
+   dd if=/dev/mtdX of=/tmp/old-fip.bin bs=64k     # mtdX = fip 分区
+
+2) 校验旧 FIP（可选但推荐）
+   wc -c /tmp/old-fip.bin                  # 必须是 2097152
+   head -c 8 /tmp/old-fip.bin | od -An -tx1   # 01 00 64 aa 78 56 34 12
+
+3) 写新 FIP
+   mtd write /tmp/rax3000me-256m-fip-uboot.bin fip
+
+4) 回读校验（不一致绝对不要重启）
+   dd if=/dev/mtdX of=/tmp/fip-rb.bin bs=131072 count=9
+   head -c 1073172 /tmp/fip-rb.bin > /tmp/fip-rb2.bin
+   sha256sum /tmp/fip-rb2.bin              # 必须等于清单值
+
+5) 断电 → 按住 RESET → 上电 10 秒 → 松开
+   （新 U-Boot 会从 TFTP 拉 recovery；TFTP 服务器需先就绪）
+
+6) 在 recovery 里验收 NAND
+   cat /proc/mtd                          # 必须出现 0fa80000 "ubi"
+   cat /proc/device-tree/soc/spi@1100a000/status   # okay
+
+7) 格式化 UBI（旧 UBI 只覆盖 114 MiB，扩展区有残留，必须格式化）
+   ubiformat /dev/mtd0 -y
+   ubiattach -m 0
+
+8) 写系统
+   sysupgrade /tmp/rax3000me-256m-sysupgrade-passwall.itb
+   # 或 openclash 版
+```
+
+#### 明确禁止
+
+```text
+× 不要把 BL2 写进 bl2 分区（除非确认是 DDR4 且在做 UART 救砖）
+× 不要写 RAX3000M 的 fip/bootloader（型号不同，必砖）
+× 不要在 mtd write 后、回读校验前重启或断电
+× 不要在 NAND 不可见的系统里 sysupgrade
+```
+
 ### 4.1 写 FIP（先换 bootloader）
 
 在一个 **能看见 NAND** 的系统里执行（旧系统或恢复系统均可）：
