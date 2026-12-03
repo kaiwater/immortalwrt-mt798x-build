@@ -33,9 +33,9 @@ dmesg | grep -i "DRAM\|DDR"       # 确认内存类型（DDR3 / DDR4）
 | --- | --- | --- |
 | `rax3000me-256m-bl2-preloader.bin` | 230,232 | `704dc38f2daa0768f7efb615200e9e3c0b822f00a81b14d43b0403f42391b7fb` |
 | `rax3000me-256m-fip-uboot.bin` | 1,073,172 | `ff6fe43b605bfd99230ec258b7d123f18207399689ecff1aa53a819b03136cc2` |
-| `rax3000me-256m-recovery.itb` | 60,358,656 | `1808c01619eaf210d572c9b0892aecf7…`（见 SHA256SUMS.txt） |
+| `rax3000me-256m-recovery.itb` | 60,358,656 | `ade2f6b258c7bb64e93e59da48c6eff2…`（见 SHA256SUMS.txt） |
 | `rax3000me-256m-sysupgrade-passwall.itb` | 51,642,649 | `b3b24e72d7d75c03334e361782e53a5c…` |
-| `rax3000me-256m-sysupgrade-openclash.itb` | 70,517,017 | `ade2f6b258c7bb64e93e59da48c6eff2…` |
+| `rax3000me-256m-sysupgrade-openclash.itb` | 70,517,017 | `1808c01619eaf210d572c9b0892aecf7…` |
 
 动手前先校验：
 
