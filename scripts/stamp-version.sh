@@ -81,4 +81,20 @@ exit 0
 EOS
 chmod 0755 "$FILES/etc/uci-defaults/98-wrt-release"
 
+cat > "$FILES/etc/uci-defaults/99-luci-version-commit" <<'EOS'
+#!/bin/sh
+[ -f /etc/wrt_release ] || exit 0
+. /etc/wrt_release
+[ -n "$SOURCE_REV" ] || exit 0
+for f in /usr/share/ucode/luci/template/header.ut \
+         /usr/share/ucode/luci/template/themes/argon/head.ut; do
+    [ -f "$f" ] || continue
+    grep -q -- "-$SOURCE_REV\"" "$f" && continue
+    sed -i -E "s#(luci\.js\?v=[^\"<]*)\"#\1-$SOURCE_REV\"#" "$f"
+done
+/etc/init.d/uhttpd restart
+exit 0
+EOS
+chmod 0755 "$FILES/etc/uci-defaults/99-luci-version-commit"
+
 echo "VERSION_CODE=${CODE} STAMP=${STAMP} BRANCH=${BRANCH} (${DATE})"
