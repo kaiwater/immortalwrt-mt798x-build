@@ -72,6 +72,8 @@ jobs:
           cd openwrt
           # 在自己的仓库中维护该脚本，克隆上游后注入配置
           python3 ../scripts/inject-rax3000m-256m.py .
+          # Me 256M 依赖上一步生成的 437 patch，必须在其后执行
+          python3 ../scripts/inject-rax3000me-256m.py .
 
       - name: Backport dropbear security patches
         if: steps.check.outputs.need_build == 'true'
@@ -110,9 +112,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: openwrt/staging_dir
-          key: ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-${{ hashFiles('defconfig/rax3000m-openclash.config', 'scripts/inject-rax3000m-256m.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
+          key: ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-${{ hashFiles('defconfig/rax3000m-openclash.config', 'scripts/inject-rax3000m-256m.py', 'scripts/inject-rax3000me-256m.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
           restore-keys: |
-            ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-${{ hashFiles('defconfig/rax3000m-openclash.config', 'scripts/inject-rax3000m-256m.py') }}-
+            ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-${{ hashFiles('defconfig/rax3000m-openclash.config', 'scripts/inject-rax3000m-256m.py', 'scripts/inject-rax3000me-256m.py') }}-
             ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-
             ${{ runner.os }}-rax3000m-staging-
 
@@ -144,7 +146,13 @@ jobs:
             'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cmcc_rax3000m-256m=y' \
             .config
           grep -qx \
+            'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cmcc_rax3000me-256m=y' \
+            .config
+          grep -qx \
             'CONFIG_PACKAGE_u-boot-mt7981_cmcc_rax3000m-nand-256m=y' \
+            .config
+          grep -qx \
+            'CONFIG_PACKAGE_u-boot-mt7981_cmcc_rax3000me-nand-256m=y' \
             .config
 
       - name: Download packages
@@ -198,7 +206,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: openwrt/staging_dir
-          key: ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-${{ hashFiles('defconfig/rax3000m-openclash.config', 'scripts/inject-rax3000m-256m.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
+          key: ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-${{ hashFiles('defconfig/rax3000m-openclash.config', 'scripts/inject-rax3000m-256m.py', 'scripts/inject-rax3000me-256m.py') }}-${{ steps.date.outputs.date }}-${{ github.run_id }}
 
       - name: Update sync record
         if: success() && steps.check.outputs.need_build == 'true'
