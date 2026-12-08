@@ -23,7 +23,9 @@ tar -xzf $CORE_CACHE -C $CORE_DIR/.extract
 mv $CORE_DIR/.extract/clash $CORE_DIR/clash_meta
 rm -rf $CORE_DIR/.extract
 chmod 0755 $CORE_DIR/clash_meta
-rm -f $OC/root/etc/openclash/GeoSite.dat $OC/root/etc/openclash/Country.mmdb $OC/root/etc/openclash/chnlist
+# 保留 Country.mmdb（约 200K）作为 GEOIP MMDB 兜底；只删大体积 GeoSite 和 chnlist，
+# geodata 交给 OpenClash 的 geoip/geosite 自动更新（cron 或手动）。
+rm -f $OC/root/etc/openclash/GeoSite.dat $OC/root/etc/openclash/chnlist
 RULES=feeds/luci/applications/luci-app-passwall/root/usr/share/passwall/rules
 cp -f $RULES/gfwlist $OC/root/etc/openclash/gfwlist
 echo "package: $OC"
