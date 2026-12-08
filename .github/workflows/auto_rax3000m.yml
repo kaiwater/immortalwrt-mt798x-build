@@ -155,6 +155,10 @@ jobs:
             'CONFIG_PACKAGE_u-boot-mt7981_cmcc_rax3000me-nand-256m=y' \
             .config
 
+          # 上游 luci-app-openclash 不带 13M 的 meta core；构建时注入，
+          # 否则刷机后 /etc/openclash/core 为空，OpenClash 起不来。
+          sh ../scripts/prepare-openclash.sh
+
       - name: Download packages
         if: steps.check.outputs.need_build == 'true'
         run: |
