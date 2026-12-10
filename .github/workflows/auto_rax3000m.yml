@@ -118,14 +118,35 @@ jobs:
             ${{ runner.os }}-rax3000m-staging-${{ steps.check.outputs.upstream_commit }}-
             ${{ runner.os }}-rax3000m-staging-
 
+      - name: Restore feeds
+        if: steps.check.outputs.need_build == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: openwrt/feeds
+          key: ${{ runner.os }}-rax3000m-feeds-${{ hashFiles('openwrt/feeds.conf.default') }}
+          restore-keys: |
+            ${{ runner.os }}-rax3000m-feeds-
+
+      - name: Update feeds
+        if: steps.check.outputs.need_build == 'true'
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      # feeds 在 prepare-openclash.sh 之前保存，避免把注入 core/删 GeoSite 的脏工作树带进缓存
+      - name: Save feeds
+        if: success() && steps.check.outputs.need_build == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/feeds
+          key: ${{ runner.os }}-rax3000m-feeds-${{ hashFiles('openwrt/feeds.conf.default') }}
+
       - name: Configure
         if: steps.check.outputs.need_build == 'true'
         run: |
           cd openwrt
-
-          # 更新 feeds
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
 
           # 复制自己的配置文件
           cp ../defconfig/rax3000m-openclash.config .config

@@ -21,7 +21,7 @@ jobs:
         id: date
         run: echo "date=$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
 
-      - name: Build firmware
+      - name: Build system setup
         run: |
           sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
           sudo -E apt -yqq install dos2unix libfuse-dev
@@ -30,20 +30,47 @@ jobs:
           sudo -E apt -yqq clean
           sudo -E systemctl daemon-reload
 
+      - name: Clone upstream
+        run: |
           # 固定使用 chasey-dev 25.12（kernel 6.12.116）
-          git clone https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git openwrt -b 25.12
-          cd openwrt
+          git clone https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git openwrt -b 25.12 --depth 1
 
-          ver=$(sed -n 's/^PKG_VERSION:=//p' package/network/services/dropbear/Makefile | head -n1)
-          if [ "$ver" = "2025.89" ]; then
-            cp ../patches/dropbear/*.patch package/network/services/dropbear/patches/
-          else
+      - name: Backport dropbear security patches
+        run: |
+          set -e
+          pkg=openwrt/package/network/services/dropbear
+          ver=$(sed -n 's/^PKG_VERSION:=//p' "$pkg/Makefile" | head -n1)
+          if [ "$ver" != "2025.89" ]; then
             echo "dropbear ${ver:-unknown}，跳过回移补丁"
+            exit 0
           fi
+          cp patches/dropbear/*.patch "$pkg/patches/"
 
+      - name: Restore feeds
+        uses: actions/cache/restore@v4
+        with:
+          path: openwrt/feeds
+          key: ${{ runner.os }}-wr30u-feeds-${{ hashFiles('openwrt/feeds.conf.default') }}
+          restore-keys: |
+            ${{ runner.os }}-wr30u-feeds-
+
+      - name: Update feeds
+        run: |
+          cd openwrt
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Save feeds
+        if: success()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/feeds
+          key: ${{ runner.os }}-wr30u-feeds-${{ hashFiles('openwrt/feeds.conf.default') }}
+
+      - name: Configure and build
+        run: |
+          cd openwrt
           cp ../defconfig/wr30u-minimal.config .config
           make defconfig
           # 固件版本带上 chasey commit 和构建日期
