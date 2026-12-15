@@ -28,3 +28,5 @@ v1.1 生产配置：UCI `system.@system[0].conloglevel='4'`，保留厂商默认
 叠加本仓库 `patches/mt_wifi/` 补丁；与本地候选提交 `f6b7e92985`
 （tree `a4f4c9b68255886ff4824ce899293ce6d9054d21`）等价，不依赖
 `kaiwater` 源码 fork。
+
+公开测试过程与 issue 文档：`docs/issues-public/README.md`。

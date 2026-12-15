@@ -7,6 +7,7 @@
 - [rmac.md](rmac.md)：mtwifi MAC 随机化方法与验收结果
 - [release-process.md](release-process.md)：发布门禁（真机刷机成功后才 push/release）
 - [../changelogs/](../changelogs/)：每次变更的留档
+- [issues-public/](issues-public/README.md)：mt_wifi 7.6.7.3 安全加固与日志限速案例公开文档与 issue（含 RC2/性能/验收记录）
 
 ## 迁移记录
 
