@@ -60,9 +60,9 @@ jobs:
           # mt_wifi v1.1 安全加固与日志限速补丁
           dst=package/mtk/drivers/mt_wifi/patches-7673
           test -d "$dst"
-          cp ../patches/mt_wifi/900*.patch "$dst/"
-          echo "已追加 mt_wifi v1.1 补丁："
-          ls -1 "$dst" | grep -E '^900[0-9]-'
+          cp ../patches/mt_wifi/*.patch "$dst/"
+          echo "已追加 mt_wifi 补丁（含 8001 本地基线）："
+          ls -1 "$dst" | grep -E '^(8001|900[0-9])-'
 
 
           # 更新 feeds
