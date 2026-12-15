@@ -46,6 +46,15 @@ jobs:
           fi
           cp patches/dropbear/*.patch "$pkg/patches/"
 
+      - name: Apply mt_wifi v1.1 patches
+        run: |
+          set -e
+          dst=openwrt/package/mtk/drivers/mt_wifi/patches-7673
+          test -d "$dst"
+          cp patches/mt_wifi/900*.patch "$dst/"
+          echo "已追加 mt_wifi v1.1 补丁："
+          ls -1 "$dst" | grep -E '^900[0-9]-'
+
       - name: Restore feeds
         uses: actions/cache/restore@v4
         with:

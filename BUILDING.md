@@ -47,6 +47,9 @@ make defconfig
 # openclash 变体额外执行（注入 meta core + gfwlist）
 sh ../scripts/prepare-openclash.sh
 
+# mt_wifi 7.6.7.3 本地补丁（9001/9002/9004/9005）
+cp ../patches/mt_wifi/900*.patch package/mtk/drivers/mt_wifi/patches-7673/
+
 make download -j"$(nproc)"
 make -j"$(nproc)"
 ```
