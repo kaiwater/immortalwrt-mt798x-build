@@ -24,6 +24,7 @@ cp patches/mt_wifi/*.patch "$dst/"
 v1.1 生产配置：UCI `system.@system[0].conloglevel='4'`，保留厂商默认
 `DebugCategory` 和 UART console。
 
-已验证来源：源 fork `kaiwater/immortalwrt-mt798x-rebase` tag
-`mtwifi-sae-accept-v1.1`（tree 对应本地 `25.12-9004-9005-candidate`
-@ `f6b7e92985`）。
+构建来源：`chasey-dev/immortalwrt-mt798x-rebase` 25.12 @ `419ca3e139`
+叠加本仓库 `patches/mt_wifi/` 补丁；与本地候选提交 `f6b7e92985`
+（tree `a4f4c9b68255886ff4824ce899293ce6d9054d21`）等价，不依赖
+`kaiwater` 源码 fork。
