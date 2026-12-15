@@ -263,7 +263,7 @@ jobs:
 
       - name: Create Release and Upload Assets
         if: success() && steps.check.outputs.need_build == 'true'
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           name: "RAX3000M 固件 ${{ steps.date.outputs.date }} #${{ github.run_number }}"
           tag_name: "build-${{ steps.date.outputs.date }}-${{ github.run_number }}"

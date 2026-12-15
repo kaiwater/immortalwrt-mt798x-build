@@ -96,7 +96,7 @@ jobs:
         run: echo "sha=$(git -C openwrt rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create Release and Upload Assets
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           name: "Redmi AX6000 ${{ inputs.variant }} 固件 ${{ steps.date.outputs.date }} #${{ github.run_number }}"
           tag_name: "redmi-ax6000-${{ inputs.variant }}-${{ steps.date.outputs.date }}-${{ github.run_number }}"

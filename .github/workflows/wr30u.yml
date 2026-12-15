@@ -118,7 +118,7 @@ jobs:
         run: echo "sha=$(git -C openwrt rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create Release and Upload Assets
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           name: "WR30U 基础固件 ${{ steps.date.outputs.date }} #${{ github.run_number }}"
           tag_name: "wr30u-${{ steps.date.outputs.date }}-${{ github.run_number }}"

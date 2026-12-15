@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -95,13 +97,13 @@ jobs:
         if: steps.check.outputs.need_build == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: immortalwrt-25.12-rax3000m-firmware
+          name: immortalwrt-25.12-360t7-firmware
           path: openwrt/bin/targets/mediatek/filogic/
           if-no-files-found: warn
 
       - name: Create Release and Upload Assets
         if: steps.check.outputs.need_build == 'true'
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           name: "360T7 固件 ${{ steps.date.outputs.date }} #${{ github.run_number }}"
           tag_name: "build-${{ steps.date.outputs.date }}-${{ github.run_number }}"
