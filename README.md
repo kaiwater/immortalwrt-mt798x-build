@@ -49,6 +49,7 @@ make -j$(nproc)
 - [BUILDING.md](BUILDING.md)：构建步骤、校验、常见错误
 - [docs/releases.md](docs/releases.md)：Release 命名与清单
 - [docs/geodata-apk.md](docs/geodata-apk.md)：OpenClash / PassWall geodata apk
+- [uboot/](uboot/README.md)：RAX3000M 128M/256M、RAX3000Me 256M BL2/FIP/bootenv 导出文件
 
 ## 历史
 

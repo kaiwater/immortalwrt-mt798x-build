@@ -14,3 +14,4 @@
 - 2026-11-18：完整 fork 重命名为 `immortalwrt-mt798x-25.12-legacy`；
   新建 `immortalwrt-mt798x-build` 作为默认构建仓库，只保留 defconfig/workflow/scripts/docs。
 - 2026-11-18：WR30U 改为 256MB RAM 的基础镜像，不带任何代理。
+- [../uboot/](../uboot/README.md)：RAX3000M/Me U-Boot 导出（BL2/FIP/bootenv）
