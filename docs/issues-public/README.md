@@ -17,6 +17,17 @@
   PMF `NOT_ROBUST_UNICAST_FRAME` 等错误日志 AP/STA 独立限速
 - [`9005-mtwifi-rate-limit-highfreq-mgmt-logs.patch`](../../patches/mt_wifi/9005-mtwifi-rate-limit-highfreq-mgmt-logs.patch)
   高频管理日志 per-callsite 限速（5s burst 5，无全局桶）
+- [`9006-mtwifi-ap-single-akm.patch`](../../patches/mt_wifi/9006-mtwifi-ap-single-akm.patch)
+  单一 AKM 校验与选择暂存，拒绝重复安全 IE，保留 FT/SHA256 别名
+- [`9007-mtwifi-ap-no-native-owe.patch`](../../patches/mt_wifi/9007-mtwifi-ap-no-native-owe.patch)
+  原生 AP OWE 关联返回 `MLME_INVALID_AKMP`（仅 PSK/SAE 部署的临时隔离）
+- [`9008-mtwifi-ap-preserve-foreign-bss.patch`](../../patches/mt_wifi/9008-mtwifi-ap-preserve-foreign-bss.patch)
+  跨 BSS 关联保留原 station 状态，不删除也不主动断开
+- [`9009-mtwifi-sae-bound-assoc.patch`](../../patches/mt_wifi/9009-mtwifi-sae-bound-assoc.patch)
+  原生 SAE 关联绑定同一 BSS/MAC/代次/PMK 的 SAE 事务
+
+v1.2-rc1 候选已归档 9006–9009，验证记录见
+[v1.2-rc1 候选与受控 PoC 回归](2026-12-22-mtwifi-v1.2-rc1.md)（预发布）。
 
 候选（未随 v1.1 发布）：
 [9003-mtwifi-sae-reclaim-fastpath.patch](patches/9003-mtwifi-sae-reclaim-fastpath.patch)。

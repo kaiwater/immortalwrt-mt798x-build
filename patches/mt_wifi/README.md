@@ -1,4 +1,4 @@
-# mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005）
+# mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005 + v1.2-rc1 9006–9009）
 
 这些补丁随 `kaiwater/immortalwrt-mt798x-build` 发布，工作流在克隆
 `chasey-dev/immortalwrt-mt798x-rebase` 25.12 后复制到
@@ -13,6 +13,10 @@
 | `9002-mtwifi-wps-eapolstart-gate.patch` | `WSC_DISABLE` 时 EAPOL-Start 不置 WSC-capable |
 | `9004-mtwifi-pmf-notrobust-log-ratelimit.patch` | PMF NOT_ROBUST 等错误日志 AP/STA 独立限速（5s/burst 5） |
 | `9005-mtwifi-rate-limit-highfreq-mgmt-logs.patch` | 高频管理日志 per-callsite 限速（5s/burst 5，无全局桶） |
+| `9006-mtwifi-ap-single-akm.patch` | 校验单一 AKM 套件计数与长度，拒绝重复安全 IE，保留 FT/SHA256 别名 |
+| `9007-mtwifi-ap-no-native-owe.patch` | 原生 AP OWE 关联分支返回 `MLME_INVALID_AKMP`（临时隔离，不修改信标） |
+| `9008-mtwifi-ap-preserve-foreign-bss.patch` | 跨 BSS 关联保留原 station 状态，不删除也不主动断开 |
+| `9009-mtwifi-sae-bound-assoc.patch` | 原生 SAE 关联绑定同一 BSS/MAC/代次/PMK 的 SAE 事务 |
 
 手动作业：
 
@@ -28,5 +32,11 @@ v1.1 生产配置：UCI `system.@system[0].conloglevel='4'`，保留厂商默认
 叠加本仓库 `patches/mt_wifi/` 补丁；与本地候选提交 `f6b7e92985`
 （tree `a4f4c9b68255886ff4824ce899293ce6d9054d21`）等价，不依赖
 `kaiwater` 源码 fork。
+
+v1.2-rc1 候选来源：`kaiwater/immortalwrt-mt798x-rebase`
+`25.12-accept-v1.2-rc1` @ `7496b505c0e6b50e13bc401fd68be8b71ad0e145`
+（父提交 `25.12-accept-v1.1` @ `0a55702f297b`），在 8001 + 9001/9002/
+9004/9005 之上追加 9006–9009。该候选的 9007 仅适用于未提供 OWE 的
+原生 AP；未完成 24–48 小时观察前按预发布候选对待。
 
 公开测试过程与 issue 文档：`docs/issues-public/README.md`。
