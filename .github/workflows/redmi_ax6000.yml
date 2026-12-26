@@ -49,11 +49,9 @@ jobs:
           fi
 
           # mt_wifi v1.1 安全加固与日志限速补丁
-          dst=package/mtk/drivers/mt_wifi/patches-7673
-          test -d "$dst"
-          cp ../patches/mt_wifi/*.patch "$dst/"
+          sh ../scripts/apply-mtwifi-patches.sh .
           echo "已追加 mt_wifi 补丁（含 8001 本地基线）："
-          ls -1 "$dst" | grep -E '^(8001|900[0-9])-'
+          ls -1 package/mtk/drivers/mt_wifi/patches-7673 | grep -E '^(8001|900[0-9])-'
 
 
           ./scripts/feeds update -a

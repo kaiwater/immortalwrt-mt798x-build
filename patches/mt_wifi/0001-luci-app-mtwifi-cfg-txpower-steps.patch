@@ -1,0 +1,108 @@
+From 7ea04987e8f40a52bc97e46d9479b4c3341a76db Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Sat, 26 Dec 2026 20:03:24 +0900
+Subject: [PATCH] luci-app-mtwifi-cfg: expose mt_wifi TX power reduction steps
+
+Match the six TxPowerDropCtrl levels in mt_wifi 7.6.7.3. Keep existing keys for the selected level, including the enabled zero-drop range. Keep an unset option distinct from explicit 100. Label the existing dBm readout separately from the configured reduction.
+---
+ .../po/zh_Hans/mtwifi-cfg.po                  | 24 ++++++++++++
+ .../share/luci-app-mtwifi-cfg/wireless-mtk.js | 37 +++++++++++++++++--
+ 2 files changed, 57 insertions(+), 4 deletions(-)
+
+diff --git a/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po b/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po
+index 5f07af6..78e40ae 100644
+--- a/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po
++++ b/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po
+@@ -39,3 +39,27 @@ msgstr "无线网络设置错误"
+ 
+ msgid "At least one MBSSID needs to be reserved"
+ msgstr "至少需要保留1个MBSSID"
++
++msgid "Reported TX power"
++msgstr "驱动上报的发射功率"
++
++msgid "Transmit power reduction"
++msgstr "发射功率衰减"
++
++msgid "Reduction from the per-rate power target. UCI values select steps, not dBm. The reported dBm value may differ by rate."
++msgstr "相对于各速率目标功率的衰减量。UCI 数值用于选择档位，单位并非 dBm。不同速率的发射功率可能不同。"
++
++msgid "Default (0 dB)"
++msgstr "默认（0 dB）"
++
++msgid "0 dB (UCI 100, control off)"
++msgstr "0 dB（UCI 100，关闭百分比调节）"
++
++msgid "0 dB (UCI %s, control on)"
++msgstr "0 dB（UCI %s，开启百分比调节）"
++
++msgid "%d dB (UCI %s)"
++msgstr "%d dB（UCI %s）"
++
++msgid "Default (UCI 0)"
++msgstr "默认（UCI 0）"
+diff --git a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
+index a97feda..805b71f 100644
+--- a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
++++ b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
+@@ -191,7 +191,8 @@ function render_modal_status(node, radioNet) {
+ 		_('BSSID'),      is_assoc ? bssid : null,
+ 		_('Encryption'), is_assoc ? radioNet.getActiveEncryption() || _('None') : null,
+ 		_('Channel'),    is_assoc ? '%d (%.3f %s)'.format(radioNet.getChannel(), radioNet.getFrequency() || 0, _('GHz')) : null,
+-		_('Tx-Power'),   is_assoc ? '%d %s'.format(radioNet.getTXPower(), _('dBm')) : null,
++		hwtype == 'mtwifi' ? _('Reported TX power') : _('Tx-Power'),
++		                 is_assoc ? '%d %s'.format(radioNet.getTXPower(), _('dBm')) : null,
+ 		_('Signal'),     (is_assoc && (hwtype != 'mtwifi')) ? '%d %s'.format(radioNet.getSignal(), _('dBm')) : null,
+ 		_('Noise'),      (is_assoc && noise != null) ? '%d %s'.format(noise, _('dBm')) : null,
+ 		_('Bitrate'),    is_assoc ? '%.1f %s'.format(radioNet.getBitRate() || 0, _('Mbit/s')) : null,
+@@ -582,6 +583,33 @@ var CBIWifiFrequencyValue = form.Value.extend({
+ 	}
+ });
+ 
++// mt_wifi 7.6.7.3: TxPowerDropCtrl() in embedded/common/cmm_info.c.
++// Keep the exact UCI key for the current step to avoid changing old profiles.
++function addMtwifiPowerChoices(option, current) {
++	var steps = [
++		// Lower bound, upper bound, preferred UCI value, reduction in dB
++		[61, 90, 90, 1],
++		[31, 60, 40, 3],
++		[16, 30, 30, 6],
++		[10, 15, 15, 9],
++		[1,   9,  9, 12]
++	];
++
++	option.value('', _('Default (0 dB)'));
++	if (current === '0')
++		option.value('0', _('Default (UCI 0)'));
++	option.value('100', _('0 dB (UCI 100, control off)'));
++
++	// 91..99 also give zero reduction, but leave PERCENTAGEenable set.
++	if (current >= 91 && current < 100)
++		option.value(current, _('0 dB (UCI %s, control on)').format(current));
++
++	steps.forEach(function(step) {
++		var value = current >= step[0] && current <= step[1] ? current : String(step[2]);
++		option.value(value, _('%d dB (UCI %s)').format(step[3], value));
++	});
++}
++
+ var CBIWifiTxPowerValue = form.ListValue.extend({
+ 	callTxPowerList: rpc.declare({
+ 		object: 'iwinfo',
+@@ -1050,9 +1078,10 @@ return view.extend({
+ 						o.placeholder = 100;
+ 					}
+ 
+-					o = ss.taboption('advanced', form.Value, 'txpower', _('Maximum transmit power'));
+-					o.datatype = 'range(1,100)';
+-					o.placeholder = 100;
++					o = ss.taboption('advanced', form.ListValue, 'txpower', _('Transmit power reduction'),
++						_('Reduction from the per-rate power target. UCI values select steps, not dBm. The reported dBm value may differ by rate.'));
++					o.rmempty = true;
++					addMtwifiPowerChoices(o, uci.get('wireless', radioNet.getWifiDeviceName(), 'txpower'));
+ 				}
+ 
+ 				o = s.option(form.SectionValue, '_device', form.NamedSection, radioNet.getName(), 'wifi-iface', _('Interface Configuration'));
+-- 
+2.56.1
+

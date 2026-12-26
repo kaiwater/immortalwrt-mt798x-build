@@ -1,8 +1,14 @@
 # mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005 + v1.2-rc1 9006–9009 + v1.2-rc3 9010）
 
-这些补丁随 `kaiwater/immortalwrt-mt798x-build` 发布，工作流在克隆
-`chasey-dev/immortalwrt-mt798x-rebase` 25.12 后复制到
-`openwrt/package/mtk/drivers/mt_wifi/patches-7673/`，按文件名顺序应用。
+这些补丁随 `kaiwater/immortalwrt-mt798x-build` 发布。工作流在克隆
+`chasey-dev/immortalwrt-mt798x-rebase` 25.12 后运行
+`scripts/apply-mtwifi-patches.sh <openwrt>`：
+
+- `package/mtk/drivers/mt_wifi/...` 的驱动补丁复制到
+  `package/mtk/drivers/mt_wifi/patches-7673/`，由 OpenWrt quilt 按文件名应用；
+- 根目录格式补丁（如 `package/mtk/applications/...` 的 LuCI 补丁）在源码树
+  根执行 `git apply`（已应用时幂等跳过）。不要把这类补丁复制进驱动
+  `patches-7673/`。
 
 基线：chasey 25.12 @ `419ca3e139`（含 042–064），内核 6.12.118。
 
@@ -39,6 +45,12 @@ v1.2-rc1 候选来源：`kaiwater/immortalwrt-mt798x-rebase`
 （父提交 `25.12-accept-v1.1` @ `0a55702f297b`），在 8001 + 9001/9002/
 9004/9005 之上追加 9006–9009。该候选的 9007 仅适用于未提供 OWE 的
 原生 AP；未完成 24–48 小时观察前按预发布候选对待。
+
+v1.2-rc3 追加 LuCI 发射功率衰减档位补丁
+`0001-luci-app-mtwifi-cfg-txpower-steps.patch`（仅修改
+`luci-app-mtwifi-cfg` 的 `wireless-mtk.js` 与 `zh_Hans/mtwifi-cfg.po`，
+6 档功率衰减下拉菜单；不修改驱动、固件或 UCI 转换）。适用范围：
+`chasey 25.12`（含当前 v1.2-rc3 基线）的 `luci-app-mtwifi-cfg`。
 
 v1.2-rc2/rc3 来源：`kaiwater/immortalwrt-mt798x-rebase`
 `25.12-accept-v1.2-rc3` @ `910bfbd0304f6868a510c83387062129d04c368b`

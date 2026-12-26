@@ -89,15 +89,13 @@ jobs:
           echo "已追加 dropbear 2025.89 安全回移补丁："
           ls -1 "$pkg/patches" | grep -E '^00(09|10|11|12)-'
 
-      - name: Apply mt_wifi v1.1 patches
+      - name: Apply mt_wifi patches
         if: steps.check.outputs.need_build == 'true'
         run: |
           set -e
-          dst=openwrt/package/mtk/drivers/mt_wifi/patches-7673
-          test -d "$dst"
-          cp patches/mt_wifi/*.patch "$dst/"
+          sh scripts/apply-mtwifi-patches.sh openwrt
           echo "已追加 mt_wifi 补丁（含 8001 本地基线）："
-          ls -1 "$dst" | grep -E '^(8001|900[0-9])-'
+          ls -1 openwrt/package/mtk/drivers/mt_wifi/patches-7673 | grep -E '^(8001|900[0-9])-'
 
       - name: Restore downloads
         if: steps.check.outputs.need_build == 'true'

@@ -29,6 +29,8 @@ grep -q 'xiaomi_redmi-router-ax6000-stock' "$SRC/target/linux/mediatek/image/fil
     exit 1
 }
 
+sh "$REPO_DIR/scripts/apply-mtwifi-patches.sh" "$SRC"
+
 cd "$SRC"
 cp "$CONFIG" .config
 
