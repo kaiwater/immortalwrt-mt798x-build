@@ -25,12 +25,19 @@
   跨 BSS 关联保留原 station 状态，不删除也不主动断开
 - [`9009-mtwifi-sae-bound-assoc.patch`](../../patches/mt_wifi/9009-mtwifi-sae-bound-assoc.patch)
   原生 SAE 关联绑定同一 BSS/MAC/代次/PMK 的 SAE 事务
+- [`9010-mtwifi-sae-reclaim-fastpath.patch`](../../patches/mt_wifi/9010-mtwifi-sae-reclaim-fastpath.patch)
+  9003 v3 SAE 回收快路径：统一 `destroying`/`pending_reclaim` 计数、
+  低负载跳过全表扫描、保留 9009 严格关联绑定（按 RC2 基线应用）
 
-v1.2-rc1 候选已归档 9006–9009，验证记录见
-[v1.2-rc1 候选与受控 PoC 回归](2026-12-22-mtwifi-v1.2-rc1.md)（预发布）。
+v1.2 预发布验证记录：
+
+- [v1.2-rc1 候选与受控 PoC 回归](2026-12-22-mtwifi-v1.2-rc1.md)
+- [v1.2-rc2 固件与升级验证](2026-12-25-mtwifi-v1.2-rc2.md)
+- [v1.2-rc3 固件与升级验证、受控验收测试结果](2026-12-26-mtwifi-v1.2-rc3.md)
 
 候选（未随 v1.1 发布）：
-[9003-mtwifi-sae-reclaim-fastpath.patch](patches/9003-mtwifi-sae-reclaim-fastpath.patch)。
+[9003-mtwifi-sae-reclaim-fastpath.patch](patches/9003-mtwifi-sae-reclaim-fastpath.patch)
+（其最终进入发布补丁 `9010`）。
 
 ## 脱敏约定
 
@@ -48,6 +55,8 @@ v1.2-rc1 候选已归档 9006–9009，验证记录见
 - [v1.1 生产验收与四台升级记录](2026-12-15-mtwifi-v1.1-rollout.md)
 - [RC2 安全加固补丁与测试结果](2026-12-15-mtwifi-rc2-hardening.md)
 - [脱钩 chasey 本地构建与 GHA 检查](2026-12-15-mtwifi-decoupled-build-gha.md)
+- [v1.2-rc2 固件与升级验证](2026-12-25-mtwifi-v1.2-rc2.md)（预发布）
+- [v1.2-rc3 固件与升级验证、受控验收测试结果](2026-12-26-mtwifi-v1.2-rc3.md)（预发布）
 
 ## 审计与设计过程（2026-12-13）
 
