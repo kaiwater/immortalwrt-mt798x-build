@@ -1,0 +1,622 @@
+Subject: [PATCH] mt_wifi: 9003 v3 SAE reclaim fastpath for RC2 (9009-safe)
+
+Scope: RC2 + 9003 v3. Keep 9009 sae_assoc_matches() strict binding
+unchanged. Skip the SAE table scan when no reclamation is pending and
+the periodic 300-second ACCEPTED expiry scan is not due. Track deferred
+reclaims with pending_reclaim, use a shared mark helper, keep the final
+auth snapshot expiry check, and sample current time under sae_cfg_lock
+for every 300-second expiry decision.
+
+diff --git a/mt_wifi/embedded/include/security/sae_cmm.h b/mt_wifi/embedded/include/security/sae_cmm.h
+index 16cde38..ba4511a 100644
+--- a/mt_wifi/embedded/include/security/sae_cmm.h
++++ b/mt_wifi/embedded/include/security/sae_cmm.h
+@@ -412,6 +412,8 @@ struct __SAE_CFG {
+ 	UCHAR support_group[MAX_SIZE_OF_ALLOWED_GROUP];
+ 	UINT32 open;
+ 	UINT32 total_ins;
++	UINT32 pending_reclaim;
++	ULONG last_expiry_scan;
+ 	ULONG last_token_key_time;
+ 	UCHAR token_key[SAE_TOKEN_KEY_LEN];
+ 	UINT32 sae_anti_clogging_threshold;
+@@ -425,6 +427,21 @@ struct __SAE_CFG {
+ 	BOOLEAN shutting_down;
+ };
+ 
++/* Mark an instance for deferred reclamation.  Caller must hold sae_cfg_lock. */
++static inline VOID sae_mark_reclaim_locked(SAE_CFG *pSaeCfg,
++					   SAE_INSTANCE *pSaeIns)
++{
++	if (!pSaeIns->valid || pSaeIns->destroying == 2)
++		return;
++
++	if (pSaeIns->destroying == 0) {
++		pSaeIns->destroying = 1;
++		pSaeCfg->pending_reclaim++;
++	}
++	pSaeIns->removable = TRUE;
++	pSaeIns->consumed = TRUE;
++}
++
+ typedef struct __BIG_INTEGER_EC_POINT {
+ 	SAE_BN *x;
+ 	SAE_BN *y;
+diff --git a/mt_wifi/embedded/security/sae.c b/mt_wifi/embedded/security/sae.c
+index a99542e..d3bf043 100644
+--- a/mt_wifi/embedded/security/sae.c
++++ b/mt_wifi/embedded/security/sae.c
+@@ -4,13 +4,24 @@
+ #include <crypto/utils.h>
+ 
+ #define SAE_ACCEPTED_TIMEOUT	(300 * OS_HZ)
++#define SAE_EXPIRY_SCAN_INTERVAL	OS_HZ
+ 
+ BUILD_TIMER_FUNCTION(sae_auth_retransmit);
+ 
+ static VOID sae_free_instance_locked(IN SAE_INSTANCE *pSaeIns);
+ static BOOLEAN sae_cache_pmkid(IN SAE_INSTANCE *pSaeIns);
+ static VOID sae_request_reclaim(IN SAE_INSTANCE *pSaeIns);
+-static UCHAR sae_reap_pending(IN SAE_CFG *pSaeCfg, IN UINT32 budget);
++static UINT32 sae_reap_pending(IN SAE_CFG *pSaeCfg, IN UINT32 budget,
++			       IN BOOLEAN force_expiry);
++static BOOLEAN sae_take_reclaim_locked(IN SAE_CFG *pSaeCfg, IN SAE_INSTANCE *pSaeIns);
++static BOOLEAN sae_instance_expired_locked(IN SAE_INSTANCE *pSaeIns, IN ULONG now);
++static SAE_INSTANCE *sae_pick_search_same_mac_locked(IN SAE_CFG *pSaeCfg,
++						     IN SAE_INSTANCE *pSaeIns,
++						     IN ULONG now);
++static SAE_INSTANCE *sae_pick_pmk_cache_locked(IN SAE_CFG *pSaeCfg,
++					       IN UCHAR *own_mac,
++					       IN UCHAR *peer_mac,
++					       IN ULONG now);
+ static VOID sae_link_same_mac(IN SAE_CFG *pSaeCfg, IN UINT32 pre_gen,
+ 			      IN UCHAR *own_mac, IN UCHAR *peer_mac,
+ 			      IN SAE_INSTANCE *pNew);
+@@ -346,6 +357,8 @@ VOID sae_cfg_init(
+ 	pSaeCfg->open = 0;
+ 	pSaeCfg->dot11RSNASAERetransPeriod = 2;
+ 	pSaeCfg->total_ins = 0;
++	pSaeCfg->pending_reclaim = 0;
++	pSaeCfg->last_expiry_scan = 0;
+ 	pSaeCfg->auth_gen = 0;
+ 	pSaeCfg->shutting_down = FALSE;
+ 	pSaeCfg->sae_anti_clogging_threshold = 8;
+@@ -400,7 +413,7 @@ VOID sae_cfg_deinit(
+ 				continue;
+ 			delete_sae_instance(&pSaeCfg->sae_ins[i]);
+ 		}
+-		sae_reap_pending(pSaeCfg, wtbl_max_num);
++		sae_reap_pending(pSaeCfg, wtbl_max_num, TRUE);
+ 
+ 		if ((rounds++ % 1000) == 0)
+ 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,
+@@ -451,9 +464,7 @@ VOID delete_saeinstance_entry(
+ 		if (!NdisEqualMemory(pSaeIns->bssid, pEntry->wdev->bssid, MAC_ADDR_LEN))
+ 			continue;
+ 
+-		pSaeIns->destroying = 1;
+-		pSaeIns->removable = TRUE;
+-		pSaeIns->consumed = TRUE;
++		sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 		break;
+ 	}
+ 	NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+@@ -517,20 +528,19 @@ static UCHAR delete_all_removable_sae_instance(
+ 	UINT16 wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
+ 
+ 	/* Reclaim instances explicitly marked by timer callbacks first. */
+-	del_ins_cnt += sae_reap_pending(pSaeCfg, wtbl_max_num);
++	del_ins_cnt += sae_reap_pending(pSaeCfg, wtbl_max_num, TRUE);
+ 
+ 	for (i = 0; i < wtbl_max_num; i++) {
+ 		pSaeIns = &pSaeCfg->sae_ins[i];
+ 
+ 		/* Eligibility and ownership are taken in one critical section. */
+ 		NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
+-		if (!pSaeIns->valid || pSaeIns->destroying ||
+-		    !(pSaeIns->removable || pSaeIns->consumed)) {
++		if (!pSaeIns->valid || pSaeIns->destroying == 2 ||
++		    !(pSaeIns->removable || pSaeIns->consumed) ||
++		    !sae_take_reclaim_locked(pSaeCfg, pSaeIns)) {
+ 			NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 			continue;
+ 		}
+-		pSaeIns->destroying = 2;
+-		pSaeIns->consumed = TRUE;
+ 		auth_gen = pSaeIns->auth_gen;
+ 		COPY_MAC_ADDR(own_mac, pSaeIns->own_mac);
+ 		COPY_MAC_ADDR(peer_mac, pSaeIns->peer_mac);
+@@ -558,6 +568,8 @@ SAE_INSTANCE *search_sae_instance(
+ 	IN UCHAR *peer_mac)
+ {
+ 	UINT32 i;
++	UINT32 ins_cnt = 0;
++	ULONG now = 0;
+ 	SAE_INSTANCE *pSaeIns = NULL;
+ 	UINT16 wtbl_max_num = 0;
+ 
+@@ -571,22 +583,36 @@ SAE_INSTANCE *search_sae_instance(
+ 	}
+ 	wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
+ 	NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
++	NdisGetSystemUpTime(&now);
++	if (pSaeCfg->total_ins == 0) {
++		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
++		return NULL;
++	}
+ 
+ 	for (i = 0; i < wtbl_max_num; i++) {
+-		if (pSaeCfg->sae_ins[i].valid == FALSE || pSaeCfg->sae_ins[i].destroying)
++		SAE_INSTANCE *ins = &pSaeCfg->sae_ins[i];
++
++		if (ins->valid == FALSE)
+ 			continue;
+ 
+-		if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, own_mac, MAC_ADDR_LEN) &&
+-		    RTMPEqualMemory(pSaeCfg->sae_ins[i].peer_mac, peer_mac, MAC_ADDR_LEN)) {
+-			pSaeIns = &pSaeCfg->sae_ins[i];
+-			break;
++		if (!ins->destroying &&
++		    RTMPEqualMemory(ins->own_mac, own_mac, MAC_ADDR_LEN) &&
++		    RTMPEqualMemory(ins->peer_mac, peer_mac, MAC_ADDR_LEN)) {
++			if (sae_instance_expired_locked(ins, now))
++				sae_mark_reclaim_locked(pSaeCfg, ins);
++			else {
++				pSaeIns = ins;
++				break;
++			}
+ 		}
++
++		ins_cnt++;
++		if (ins_cnt == pSaeCfg->total_ins)
++			break;
+ 	}
+ 
+ 	/* Keep the same_mac_ins choice under the lock and revalidate it. */
+-	if (pSaeIns && pSaeIns->state == SAE_ACCEPTED && pSaeIns->same_mac_ins &&
+-	    pSaeIns->same_mac_ins->valid && !pSaeIns->same_mac_ins->destroying)
+-		pSaeIns = pSaeIns->same_mac_ins;
++	pSaeIns = sae_pick_search_same_mac_locked(pSaeCfg, pSaeIns, now);
+ 
+ 	NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 	return pSaeIns;
+@@ -692,6 +718,102 @@ static VOID sae_free_instance_locked(
+ 	pSaeCfg->total_ins--;
+ }
+ 
++static BOOLEAN sae_instance_expired_locked(
++	IN SAE_INSTANCE *pSaeIns,
++	IN ULONG now)
++{
++	return (pSaeIns->valid && !pSaeIns->destroying &&
++		pSaeIns->state == SAE_ACCEPTED &&
++		((now - pSaeIns->accepted_at) > SAE_ACCEPTED_TIMEOUT));
++}
++
++/* Take ownership for synchronous timer shutdown.  Called with the SAE lock held. */
++static BOOLEAN sae_take_reclaim_locked(
++	IN SAE_CFG *pSaeCfg,
++	IN SAE_INSTANCE *pSaeIns)
++{
++	if (!pSaeIns->valid || pSaeIns->destroying == 2)
++		return FALSE;
++
++	if (pSaeIns->destroying == 1) {
++		if (pSaeCfg->pending_reclaim)
++			pSaeCfg->pending_reclaim--;
++	}
++	pSaeIns->destroying = 2;
++	pSaeIns->consumed = TRUE;
++	return TRUE;
++}
++
++/* Choose the active same-MAC sibling for the auth state machine.  Keep the
++ * ACCEPTED fallback only when the linked sibling is no longer usable.
++ */
++static SAE_INSTANCE *sae_pick_search_same_mac_locked(
++	IN SAE_CFG *pSaeCfg,
++	IN SAE_INSTANCE *pSaeIns,
++	IN ULONG now)
++{
++	SAE_INSTANCE *same;
++
++	if (!pSaeIns || pSaeIns->state != SAE_ACCEPTED || !pSaeIns->same_mac_ins)
++		return pSaeIns;
++
++	same = pSaeIns->same_mac_ins;
++	if (!same->valid || same->destroying || same->same_mac_ins != pSaeIns)
++		return pSaeIns;
++	if (!RTMPEqualMemory(same->own_mac, pSaeIns->own_mac, MAC_ADDR_LEN) ||
++	    !RTMPEqualMemory(same->peer_mac, pSaeIns->peer_mac, MAC_ADDR_LEN))
++		return pSaeIns;
++	if (sae_instance_expired_locked(same, now)) {
++		sae_mark_reclaim_locked(pSaeCfg, same);
++		return pSaeIns;
++	}
++	return same;
++}
++
++/* Select a single unambiguous ACCEPTED instance for PMK cache lookup.
++ * A live sibling, an expired matching entry, or multiple live entries fail
++ * this query instead of falling back to an older generation.
++ */
++static SAE_INSTANCE *sae_pick_pmk_cache_locked(
++	IN SAE_CFG *pSaeCfg,
++	IN UCHAR *own_mac,
++	IN UCHAR *peer_mac,
++	IN ULONG now)
++{
++	UINT32 i;
++	UINT16 wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
++	UINT32 live = 0;
++	BOOLEAN saw_expired = FALSE;
++	SAE_INSTANCE *cand = NULL;
++
++	for (i = 0; i < wtbl_max_num; i++) {
++		SAE_INSTANCE *ins = &pSaeCfg->sae_ins[i];
++
++		if (ins->valid == FALSE || ins->destroying)
++			continue;
++		if (!RTMPEqualMemory(ins->own_mac, own_mac, MAC_ADDR_LEN) ||
++		    !RTMPEqualMemory(ins->peer_mac, peer_mac, MAC_ADDR_LEN))
++			continue;
++
++		if (sae_instance_expired_locked(ins, now)) {
++			sae_mark_reclaim_locked(pSaeCfg, ins);
++			saw_expired = TRUE;
++			continue;
++		}
++
++		live++;
++		if (ins->state == SAE_ACCEPTED && !ins->consumed &&
++		    ins->pmkid_valid)
++			cand = ins;
++		else
++			cand = NULL;
++	}
++
++	if (saw_expired || live != 1)
++		return NULL;
++	return cand;
++}
++
+ /* Safe from any context: only marks the instance for later reclamation. */
+ static VOID sae_request_reclaim(
+ 	IN SAE_INSTANCE *pSaeIns)
+@@ -706,61 +828,74 @@ static VOID sae_request_reclaim(
+ 		return;
+ 
+ 	NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
+-	if (pSaeIns->valid && pSaeIns->destroying == 0) {
+-		pSaeIns->destroying = 1;
+-		pSaeIns->removable = TRUE;
+-		pSaeIns->consumed = TRUE;
+-	} else if (pSaeIns->valid && pSaeIns->destroying == 1) {
+-		pSaeIns->removable = TRUE;
+-	}
++	sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 	NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ }
+ 
+-/* Process context only: reap a bounded number of requested instances. */
+-static UCHAR sae_reap_pending(
++/* Process context only: reap a bounded number of requested instances.
++ * Fast path skips the table when nothing is pending and the periodic
++ * ACCEPTED-expiry scan is not due.  force_expiry is used on table-full
++ * reclaim and deinit.
++ */
++static UINT32 sae_reap_pending(
+ 	IN SAE_CFG *pSaeCfg,
+-	IN UINT32 budget)
++	IN UINT32 budget,
++	IN BOOLEAN force_expiry)
+ {
+ 	UINT32 i;
++	UINT32 scan_start = 0;
+ 	UINT32 done = 0;
+ 	UINT32 auth_gen;
+ 	ULONG now = 0;
++	BOOLEAN scan_expiry;
+ 	UCHAR own_mac[MAC_ADDR_LEN];
+ 	UCHAR peer_mac[MAC_ADDR_LEN];
+ 	SAE_INSTANCE *pSaeIns;
+ 	UINT16 wtbl_max_num;
+ 
+-	if (!pSaeCfg)
++	if (!pSaeCfg || !pSaeCfg->pAd || budget == 0)
+ 		return 0;
+ 
+ 	wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
+-	NdisGetSystemUpTime(&now);
+ 
+-	for (i = 0; i < wtbl_max_num && done < budget; i++) {
+-		pSaeIns = &pSaeCfg->sae_ins[i];
++	NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
++	NdisGetSystemUpTime(&now);
++	scan_expiry = force_expiry || pSaeCfg->last_expiry_scan == 0 ||
++		(now - pSaeCfg->last_expiry_scan) >= SAE_EXPIRY_SCAN_INTERVAL;
++	if (!scan_expiry && pSaeCfg->pending_reclaim == 0) {
++		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
++		return 0;
++	}
+ 
+-		NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
+-		if (pSaeIns->valid && !pSaeIns->destroying &&
+-		    pSaeIns->state == SAE_ACCEPTED && pSaeIns->accepted_at &&
+-		    ((now - pSaeIns->accepted_at) > SAE_ACCEPTED_TIMEOUT)) {
+-			/* Local ACCEPTED result expired before association. */
+-			pSaeIns->destroying = 1;
+-			pSaeIns->removable = TRUE;
+-			pSaeIns->consumed = TRUE;
++	if (scan_expiry) {
++		pSaeCfg->last_expiry_scan = now;
++		for (i = 0; i < wtbl_max_num; i++) {
++			pSaeIns = &pSaeCfg->sae_ins[i];
++			if (sae_instance_expired_locked(pSaeIns, now))
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 		}
+-		if (pSaeIns->valid == FALSE || pSaeIns->destroying != 1) {
+-			NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+-			continue;
++	}
++
++	while (done < budget && pSaeCfg->pending_reclaim > 0) {
++		for (i = scan_start; i < wtbl_max_num; i++) {
++			pSaeIns = &pSaeCfg->sae_ins[i];
++			if (!pSaeIns->valid || pSaeIns->destroying != 1)
++				continue;
++			if (!sae_take_reclaim_locked(pSaeCfg, pSaeIns))
++				continue;
++			scan_start = i + 1;
++			auth_gen = pSaeIns->auth_gen;
++			COPY_MAC_ADDR(own_mac, pSaeIns->own_mac);
++			COPY_MAC_ADDR(peer_mac, pSaeIns->peer_mac);
++			break;
+ 		}
+-		pSaeIns->destroying = 2;
+-		auth_gen = pSaeIns->auth_gen;
+-		COPY_MAC_ADDR(own_mac, pSaeIns->own_mac);
+-		COPY_MAC_ADDR(peer_mac, pSaeIns->peer_mac);
+-		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
++		if (i >= wtbl_max_num)
++			break;
+ 
++		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 		RTMPShutdownTimer(&pSaeIns->sae_retry_timer);
+-
+ 		NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
++
+ 		if (pSaeIns->valid && pSaeIns->destroying == 2 &&
+ 		    pSaeIns->auth_gen == auth_gen &&
+ 		    RTMPEqualMemory(pSaeIns->own_mac, own_mac, MAC_ADDR_LEN) &&
+@@ -768,10 +903,10 @@ static UCHAR sae_reap_pending(
+ 			sae_free_instance_locked(pSaeIns);
+ 			done++;
+ 		}
+-		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 	}
++	NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 
+-	return (UCHAR)done;
++	return done;
+ }
+ 
+ VOID delete_sae_instance(
+@@ -796,12 +931,10 @@ VOID delete_sae_instance(
+ 	 * the retry timer is being shut down.
+ 	 */
+ 	NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
+-	if (!pSaeIns->valid || pSaeIns->destroying == 2) {
++	if (!sae_take_reclaim_locked(pSaeCfg, pSaeIns)) {
+ 		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 		return;
+ 	}
+-	pSaeIns->destroying = 2;
+-	pSaeIns->consumed = TRUE;
+ 	auth_gen = pSaeIns->auth_gen;
+ 	COPY_MAC_ADDR(own_mac, pSaeIns->own_mac);
+ 	COPY_MAC_ADDR(peer_mac, pSaeIns->peer_mac);
+@@ -939,28 +1072,41 @@ UCHAR sae_using_anti_clogging(
+ 	IN SAE_CFG *pSaeCfg)
+ {
+ 	UINT32 i;
+-	UINT32 active = 0;
+ 	UINT32 open = 0;
+-	UINT16 wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
++	UINT32 threshold;
++	UINT16 wtbl_max_num;
+ 
+ 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_DEBUG,
+ 			 "==> %s()\n", __func__);
+ 
++	if (!pSaeCfg)
++		return FALSE;
++
++	threshold = pSaeCfg->sae_anti_clogging_threshold;
++	if (threshold == 0)
++		return TRUE;
++
++	wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
+ 	NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
++	if (pSaeCfg->total_ins < threshold) {
++		NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
++		return FALSE;
++	}
++
+ 	for (i = 0; i < wtbl_max_num; i++) {
+-		if (pSaeCfg->sae_ins[i].valid == FALSE ||
+-		    pSaeCfg->sae_ins[i].destroying)
+-			continue;
++		SAE_INSTANCE *ins = &pSaeCfg->sae_ins[i];
+ 
+-		active++;
+-		if ((pSaeCfg->sae_ins[i].state == SAE_COMMITTED) ||
+-		    (pSaeCfg->sae_ins[i].state == SAE_CONFIRMED))
+-			open++;
++		if (!ins->valid || ins->destroying)
++			continue;
++		if (ins->state == SAE_COMMITTED || ins->state == SAE_CONFIRMED) {
++			if (++open >= threshold) {
++				NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
++				return TRUE;
++			}
++		}
+ 	}
+ 	NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+-
+-	return (active >= pSaeCfg->sae_anti_clogging_threshold &&
+-		open >= pSaeCfg->sae_anti_clogging_threshold);
++	return FALSE;
+ }
+ 
+ 
+@@ -1177,6 +1323,7 @@ UCHAR sae_handle_auth(
+ 	UCHAR data[DATA_SIZE];
+ 	UINT32 data_len = 0;
+ 	UINT32 allow_reuse = 0;
++	ULONG now = 0;
+ 
+ 	if (!pSaeCfg || pSaeCfg->shutting_down)
+ 		return FALSE;
+@@ -1184,7 +1331,7 @@ UCHAR sae_handle_auth(
+ 	/* Bounded reclamation at a process-context entry, before taking any
+ 	 * instance reference for this frame.
+ 	 */
+-	sae_reap_pending(pSaeCfg, 2);
++	sae_reap_pending(pSaeCfg, 2, FALSE);
+ 	pSaeIns = search_sae_instance(pSaeCfg, Fr->Hdr.Addr1, Fr->Hdr.Addr2);
+ 	UCHAR *pos;
+ 	if (pSaeIns)
+@@ -1624,8 +1771,12 @@ UCHAR sae_handle_auth(
+ 		BOOLEAN snapshot = FALSE;
+ 
+ 		NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
++		NdisGetSystemUpTime(&now);
++		if (sae_instance_expired_locked(pSaeIns, now))
++			sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 		if (pSaeIns->valid && !pSaeIns->destroying &&
+-		    pSaeIns->state == SAE_ACCEPTED && pSaeIns->pmkid_valid) {
++		    pSaeIns->state == SAE_ACCEPTED && pSaeIns->pmkid_valid &&
++		    !sae_instance_expired_locked(pSaeIns, now)) {
+ 			if (pmk)
+ 				NdisMoveMemory(pmk, pSaeIns->pmk, LEN_PMK);
+ 			if (pmkid)
+@@ -1904,8 +2055,6 @@ UCHAR sae_get_pmk_cache(
+ 	OUT UCHAR *pmkid,
+ 	OUT UCHAR *pmk)
+ {
+-	UINT32 i;
+-	UINT16 wtbl_max_num;
+ 	ULONG now = 0;
+ 	SAE_INSTANCE *pSaeIns;
+ 	BOOLEAN found = FALSE;
+@@ -1913,36 +2062,15 @@ UCHAR sae_get_pmk_cache(
+ 	if (!pSaeCfg || !own_mac || !peer_mac)
+ 		return FALSE;
+ 
+-	wtbl_max_num = WTBL_MAX_NUM(pSaeCfg->pAd);
+-	NdisGetSystemUpTime(&now);
+-
+ 	NdisAcquireSpinLock(&pSaeCfg->sae_cfg_lock);
+-	for (i = 0; i < wtbl_max_num; i++) {
+-		pSaeIns = &pSaeCfg->sae_ins[i];
+-		if (pSaeIns->valid == FALSE || pSaeIns->destroying)
+-			continue;
+-		if (!RTMPEqualMemory(pSaeIns->own_mac, own_mac, MAC_ADDR_LEN) ||
+-		    !RTMPEqualMemory(pSaeIns->peer_mac, peer_mac, MAC_ADDR_LEN))
+-			continue;
+-
+-		if (pSaeIns->state == SAE_ACCEPTED && pSaeIns->same_mac_ins &&
+-		    pSaeIns->same_mac_ins->valid &&
+-		    !pSaeIns->same_mac_ins->destroying)
+-			pSaeIns = pSaeIns->same_mac_ins;
+-
+-		if (pSaeIns->state != SAE_ACCEPTED || pSaeIns->consumed ||
+-		    !pSaeIns->pmkid_valid)
+-			break;
+-		if (pSaeIns->accepted_at &&
+-		    ((now - pSaeIns->accepted_at) > SAE_ACCEPTED_TIMEOUT))
+-			break;
+-
++	NdisGetSystemUpTime(&now);
++	pSaeIns = sae_pick_pmk_cache_locked(pSaeCfg, own_mac, peer_mac, now);
++	if (pSaeIns) {
+ 		if (pmkid)
+ 			NdisMoveMemory(pmkid, pSaeIns->pmkid, LEN_PMKID);
+ 		if (pmk)
+ 			NdisMoveMemory(pmk, pSaeIns->pmk, LEN_PMK);
+ 		found = TRUE;
+-		break;
+ 	}
+ 	NdisReleaseSpinLock(&pSaeCfg->sae_cfg_lock);
+ 
+diff --git a/mt_wifi/embedded/sta/sta.c b/mt_wifi/embedded/sta/sta.c
+index d02436e..1daaa9d 100644
+--- a/mt_wifi/embedded/sta/sta.c
++++ b/mt_wifi/embedded/sta/sta.c
+@@ -3670,9 +3670,7 @@ VOID sta_delete_pmkid_cache_all(
+ 		if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, papcli_entry->wdev.if_addr, MAC_ADDR_LEN)) {
+ 			pSaeIns = &pSaeCfg->sae_ins[i];
+ 			if (pSaeIns && pSaeIns->valid && !pSaeIns->destroying) {
+-				pSaeIns->destroying = 1;
+-				pSaeIns->removable = TRUE;
+-				pSaeIns->consumed = TRUE;
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 			}
+ 		}
+ 		ins_cnt++;
+@@ -3721,9 +3719,7 @@ VOID sta_delete_pmkid_cache_all(
+ 					if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, preptcli_entry->CurrentAddress, MAC_ADDR_LEN)) {
+ 						pSaeIns = &pSaeCfg->sae_ins[i];
+ 						if (pSaeIns && pSaeIns->valid && !pSaeIns->destroying) {
+-				pSaeIns->destroying = 1;
+-				pSaeIns->removable = TRUE;
+-				pSaeIns->consumed = TRUE;
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 			}
+ 					}
+ 
+@@ -3809,9 +3805,7 @@ VOID sta_delete_pmkid_cache_by_akm(
+ 			if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, papcli_entry->wdev.if_addr, MAC_ADDR_LEN)) {
+ 				pSaeIns = &pSaeCfg->sae_ins[i];
+ 				if (pSaeIns && pSaeIns->valid && !pSaeIns->destroying) {
+-				pSaeIns->destroying = 1;
+-				pSaeIns->removable = TRUE;
+-				pSaeIns->consumed = TRUE;
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 			}
+ 			}
+ 			ins_cnt++;
+@@ -3866,9 +3860,7 @@ VOID sta_delete_pmkid_cache_by_akm(
+ 						if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, preptcli_entry->CurrentAddress, MAC_ADDR_LEN)) {
+ 							pSaeIns = &pSaeCfg->sae_ins[i];
+ 							if (pSaeIns && pSaeIns->valid && !pSaeIns->destroying) {
+-				pSaeIns->destroying = 1;
+-				pSaeIns->removable = TRUE;
+-				pSaeIns->consumed = TRUE;
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 			}
+ 						}
+ 
+@@ -3954,9 +3946,7 @@ VOID sta_delete_psk_pmkid_cache_all(
+ 		if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, papcli_entry->wdev.if_addr, MAC_ADDR_LEN)) {
+ 			pSaeIns = &pSaeCfg->sae_ins[i];
+ 			if (pSaeIns && pSaeIns->valid && !pSaeIns->destroying) {
+-				pSaeIns->destroying = 1;
+-				pSaeIns->removable = TRUE;
+-				pSaeIns->consumed = TRUE;
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 			}
+ 		}
+ 		ins_cnt++;
+@@ -4011,9 +4001,7 @@ VOID sta_delete_psk_pmkid_cache_all(
+ 					if (RTMPEqualMemory(pSaeCfg->sae_ins[i].own_mac, preptcli_entry->CurrentAddress, MAC_ADDR_LEN)) {
+ 						pSaeIns = &pSaeCfg->sae_ins[i];
+ 						if (pSaeIns && pSaeIns->valid && !pSaeIns->destroying) {
+-				pSaeIns->destroying = 1;
+-				pSaeIns->removable = TRUE;
+-				pSaeIns->consumed = TRUE;
++				sae_mark_reclaim_locked(pSaeCfg, pSaeIns);
+ 			}
+ 					}
+ 

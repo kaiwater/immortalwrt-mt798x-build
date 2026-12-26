@@ -1,4 +1,4 @@
-# mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005 + v1.2-rc1 9006–9009）
+# mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005 + v1.2-rc1 9006–9009 + v1.2-rc3 9010）
 
 这些补丁随 `kaiwater/immortalwrt-mt798x-build` 发布，工作流在克隆
 `chasey-dev/immortalwrt-mt798x-rebase` 25.12 后复制到
@@ -17,6 +17,7 @@
 | `9007-mtwifi-ap-no-native-owe.patch` | 原生 AP OWE 关联分支返回 `MLME_INVALID_AKMP`（临时隔离，不修改信标） |
 | `9008-mtwifi-ap-preserve-foreign-bss.patch` | 跨 BSS 关联保留原 station 状态，不删除也不主动断开 |
 | `9009-mtwifi-sae-bound-assoc.patch` | 原生 SAE 关联绑定同一 BSS/MAC/代次/PMK 的 SAE 事务 |
+| `9010-mtwifi-sae-reclaim-fastpath.patch` | 9003 v3 SAE 回收快路径：统一 `destroying`/`pending_reclaim` 计数、跳过低负载全表扫描、保留 9009 严格关联绑定（按 RC2 基线应用） |
 
 手动作业：
 
@@ -38,5 +39,13 @@ v1.2-rc1 候选来源：`kaiwater/immortalwrt-mt798x-rebase`
 （父提交 `25.12-accept-v1.1` @ `0a55702f297b`），在 8001 + 9001/9002/
 9004/9005 之上追加 9006–9009。该候选的 9007 仅适用于未提供 OWE 的
 原生 AP；未完成 24–48 小时观察前按预发布候选对待。
+
+v1.2-rc2/rc3 来源：`kaiwater/immortalwrt-mt798x-rebase`
+`25.12-accept-v1.2-rc3` @ `910bfbd0304f6868a510c83387062129d04c368b`
+（基于 `25.12-accept-v1.2-rc1` @ `f344d1f8c7b1f12a2426d419054fe1f691cc78fa`
+与 chasey `25.12` @ `0d8b624d6d33f7ba371086734201870839bef5de`，内核
+`6.12.122`、Dropbear `2026.95-r2`、MT7981 firmware `20261117`）。
+RC3 追加 `9010-mtwifi-sae-reclaim-fastpath.patch`（9003 v3），排在 9009
+之后应用，保持 `sae_assoc_matches()` 严格代次绑定不变。
 
 公开测试过程与 issue 文档：`docs/issues-public/README.md`。
