@@ -1,0 +1,7 @@
+PASS idle fast return
+PASS expiry and forced scan
+PASS double mark, exclusive take, lower-slot mark while unlocked
+PASS budget and full expiry drain
+PASS full table retains active slots
+PASS threshold 0/1/2 open
+PASS cache ambiguity both orders and subsequent unique lookup

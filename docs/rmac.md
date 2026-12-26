@@ -7,6 +7,18 @@ mtwifi 驱动不会使用 OpenWrt 自带的 MAC 随机化配置，接口 MAC 直
 
 脚本位置：[scripts/utils/rmac.sh](../scripts/utils/rmac.sh)
 
+## LuCI 命令与栈切换
+
+- mt_wifi 的 LuCI `Custom Commands` 中 `rmac` 必须指向 `/root/rmac.sh`，
+  **不要**指向 `/sbin/wifi`：后者只做通用无线重载，不会把新 MAC 写入
+  per-band `.dat`。
+- 从 OpenWrt mainline（mt76）迁回 chasey（mt_wifi）后，需要恢复
+  `/root/rmac.sh`（可从本仓库 `scripts/utils/rmac.sh` 复制），并检查
+  `rmac` / `getDbm_mtwifi.sh` 两个 LuCI command 的路径；完整切换清单见
+  [mt76-mtwifi-switch.md](mt76-mtwifi-switch.md)。
+- `scripts/utils/rc.local.example` 提供 GMAC 命名保护（`eth1` ↔ `wan`）
+  模板，可与 `rmac` 切换经验配套使用。
+
 ## 文件与规则
 
 | 文件 | 频段 |

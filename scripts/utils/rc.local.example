@@ -1,0 +1,43 @@
+#!/bin/sh
+# /etc/rc.local example for MT7981 chasey (mt_wifi) / OpenWrt mainline (mt76) switching.
+#
+# Install: copy to /etc/rc.local, `chmod 755 /etc/rc.local`, and make sure
+# /etc/rc.local is listed in /etc/sysupgrade.conf (or /etc/sysupgrade.conf keeps it).
+# This template is generic; do not add private addresses, SSID, keys or MACs.
+
+# ---------------------------------------------------------------------------
+# GMAC naming guard: chasey/mainline releases may name gmac1 differently
+# ('eth1' vs 'wan'). Keep preserved /etc/config/network aligned with the
+# running kernel so br-wan-bypass/bridge ports never silently disappear.
+# ---------------------------------------------------------------------------
+if [ -s /etc/config/network ]; then
+	changed=0
+	if [ -e /sys/class/net/wan ] && [ ! -e /sys/class/net/eth1 ] && \
+	   grep -qE "^[[:space:]]*(option (name|device|ifname)|list ports)[[:space:]]+'eth1'" /etc/config/network; then
+		sed -i -E -e "/^[[:space:]]*option (name|device|ifname) 'eth1'/s/'eth1'/'wan'/" \
+		          -e "/^[[:space:]]*list ports 'eth1'/s/'eth1'/'wan'/" /etc/config/network
+		changed=1
+	elif [ -e /sys/class/net/eth1 ] && [ ! -e /sys/class/net/wan ] && \
+	     grep -qE "^[[:space:]]*(option (name|device|ifname)|list ports)[[:space:]]+'wan'" /etc/config/network; then
+		sed -i -E -e "/^[[:space:]]*option (name|device|ifname) 'wan'/s/'wan'/'eth1'/" \
+		          -e "/^[[:space:]]*list ports 'wan'/s/'wan'/'eth1'/" /etc/config/network
+		changed=1
+	fi
+	if [ "$changed" = 1 ]; then
+		logger -t gmac-guard "adjusted /etc/config/network gmac port for running kernel"
+		(/etc/init.d/network restart >/dev/null 2>&1) &
+	fi
+fi
+
+# ---------------------------------------------------------------------------
+# Optional: mt_wifi air-quality tools autostart (chasey/mt_wifi only).
+# Requires /root/mtwifi_dash.sh, /root/getDbm_mtwifi.sh and /etc/init.d/mtwifi_dash.
+# Enable only on mt_wifi firmware; harmless on mainline because of the -x test.
+# ---------------------------------------------------------------------------
+# if [ -x /etc/init.d/mtwifi_dash ]; then
+# 	chmod +x /etc/init.d/mtwifi_dash /root/mtwifi_dash.sh /root/rax0_dash.sh /root/getDbm_mtwifi.sh 2>/dev/null
+# 	/etc/init.d/mtwifi_dash enable
+# 	/etc/init.d/mtwifi_dash restart
+# fi
+
+exit 0
