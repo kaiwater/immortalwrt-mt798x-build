@@ -49,7 +49,8 @@ v1.2-rc1 候选来源：`kaiwater/immortalwrt-mt798x-rebase`
 v1.2-rc3 追加 LuCI 发射功率衰减档位补丁
 `0001-luci-app-mtwifi-cfg-txpower-steps.patch`（仅修改
 `luci-app-mtwifi-cfg` 的 `wireless-mtk.js` 与 `zh_Hans/mtwifi-cfg.po`，
-6 档功率衰减下拉菜单；不修改驱动、固件或 UCI 转换）。适用范围：
+6 档功率衰减下拉菜单；档位显示为 `-1/-3/-6/-9/-12 dB (UCI ...)`；
+不修改驱动、固件或 UCI 转换）。适用范围：
 `chasey 25.12`（含当前 v1.2-rc3 基线）的 `luci-app-mtwifi-cfg`。
 
 v1.2-rc2/rc3 来源：`kaiwater/immortalwrt-mt798x-rebase`

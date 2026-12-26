@@ -10,7 +10,7 @@ Match the six TxPowerDropCtrl levels in mt_wifi 7.6.7.3. Keep existing keys for 
  2 files changed, 57 insertions(+), 4 deletions(-)
 
 diff --git a/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po b/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po
-index 5f07af6..78e40ae 100644
+index 5f07af6..bd8c624 100644
 --- a/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po
 +++ b/package/mtk/applications/luci-app-mtwifi-cfg/po/zh_Hans/mtwifi-cfg.po
 @@ -39,3 +39,27 @@ msgstr "无线网络设置错误"
@@ -37,12 +37,12 @@ index 5f07af6..78e40ae 100644
 +msgstr "0 dB（UCI %s，开启百分比调节）"
 +
 +msgid "%d dB (UCI %s)"
-+msgstr "%d dB（UCI %s）"
++msgstr "%d dB (UCI %s)"
 +
 +msgid "Default (UCI 0)"
 +msgstr "默认（UCI 0）"
 diff --git a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
-index a97feda..805b71f 100644
+index a97feda..4667a67 100644
 --- a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
 +++ b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
 @@ -191,7 +191,8 @@ function render_modal_status(node, radioNet) {
@@ -82,7 +82,7 @@ index a97feda..805b71f 100644
 +
 +	steps.forEach(function(step) {
 +		var value = current >= step[0] && current <= step[1] ? current : String(step[2]);
-+		option.value(value, _('%d dB (UCI %s)').format(step[3], value));
++		option.value(value, '-' + _('%d dB (UCI %s)').format(step[3], value));
 +	});
 +}
 +
