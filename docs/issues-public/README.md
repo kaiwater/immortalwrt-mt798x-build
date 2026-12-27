@@ -34,6 +34,7 @@ v1.2 预发布验证记录：
 - [v1.2-rc1 候选与受控 PoC 回归](2026-12-22-mtwifi-v1.2-rc1.md)
 - [v1.2-rc2 固件与升级验证](2026-12-25-mtwifi-v1.2-rc2.md)
 - [v1.2-rc3 固件与升级验证、受控验收测试结果](2026-12-26-mtwifi-v1.2-rc3.md)
+- [v1.2-rc3 正式发布前验收 TODO（归档）](2026-12-27-mtwifi-v1.2-rc3-release-todo.md)（2026-12-27 快照）
 
 候选（未随 v1.1 发布）：
 [9003-mtwifi-sae-reclaim-fastpath.patch](patches/9003-mtwifi-sae-reclaim-fastpath.patch)
@@ -57,6 +58,7 @@ v1.2 预发布验证记录：
 - [脱钩 chasey 本地构建与 GHA 检查](2026-12-15-mtwifi-decoupled-build-gha.md)
 - [v1.2-rc2 固件与升级验证](2026-12-25-mtwifi-v1.2-rc2.md)（预发布）
 - [v1.2-rc3 固件与升级验证、受控验收测试结果](2026-12-26-mtwifi-v1.2-rc3.md)（预发布）
+- [v1.2-rc3 正式发布前验收 TODO（归档）](2026-12-27-mtwifi-v1.2-rc3-release-todo.md)（2026-12-27 快照）
 
 ## 审计与设计过程（2026-12-13）
 
