@@ -162,6 +162,7 @@ jobs:
           # 打开 ccache；make defconfig 会把没有实际生效的符号丢掉，所以复查
           grep -q '^CONFIG_CCACHE=y' .config || echo 'CONFIG_CCACHE=y' >> .config
           make defconfig
+          sh ../scripts/verify-mt7981-release.sh .
           grep -q '^CONFIG_CCACHE=y' .config || { echo 'CONFIG_CCACHE was dropped by defconfig'; exit 1; }
 
           # 固件版本带上 chasey commit 和构建日期

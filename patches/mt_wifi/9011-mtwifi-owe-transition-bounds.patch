@@ -1,0 +1,168 @@
+Subject: [PATCH] mt_wifi: bound OWE transition metadata in scan and STA paths
+
+Keep native AP OWE policy and SAE binding unchanged.
+
+diff --git a/mt_wifi/embedded/common/cmm_sanity.c b/mt_wifi/embedded/common/cmm_sanity.c
+index e4f4ad3927d232a2ced51b2e0b9d76af664ba949..bc041459fda9eb7a8a7944696e4e0f6e140058e1 100644
+--- a/mt_wifi/embedded/common/cmm_sanity.c
++++ b/mt_wifi/embedded/common/cmm_sanity.c
+@@ -661,7 +661,8 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
+ #endif
+ 
+ 	/* get variable fields from payload and advance the pointer*/
+-	while ((Length + 2 + pEid->Len) <= MsgLen) {
++	while (Length <= MsgLen && MsgLen - Length >= 2 &&
++	       pEid->Len <= MsgLen - Length - 2) {
+ 		/* Secure copy VIE to VarIE[MAX_VIE_LEN] didn't overflow.*/
+ 		if ((*LengthVIE + pEid->Len + 2) >= MAX_VIE_LEN) {
+ 			MTWF_LOG(DBG_CAT_MLME, DBG_SUBCAT_ALL, DBG_LVL_WARN, ("%s() - Variable IEs out of resource [len(=%d) > MAX_VIE_LEN(=%d)]\n",
+@@ -931,6 +932,9 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
+ 		*/
+ 		/* case IE_WPA:*/
+ 		case IE_VENDOR_SPECIFIC:
++			/* The vendor classifiers below consume an OUI and a type. */
++			if (pEid->Len < 4)
++				break;
+ #ifdef CUSTOMER_VENDOR_IE_SUPPORT
+ 			if (scan_in_run_state(pAd, wdev))
+ 				customer_check_vendor_ie(pAd, (UCHAR *)pEid,
+@@ -993,7 +997,7 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
+ 			if (NdisEqualMemory(pEid->Octet, WPA_OUI, 4)) {
+ 				/* Copy to pVIE which will report to bssid list.*/
+ 				copy_to_vie((UCHAR *)pVIE, LengthVIE, ptr_eid, pEid);
+-			} else if (NdisEqualMemory(pEid->Octet, WME_PARM_ELEM, 6) && (pEid->Len == 24)) {
++			} else if ((pEid->Len == 24) && NdisEqualMemory(pEid->Octet, WME_PARM_ELEM, 6)) {
+ 				PUCHAR ptr;
+ 				int i;
+ 				/* parsing EDCA parameters*/
+@@ -1016,7 +1020,7 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
+ 					ie_list->EdcaParm.Txop[aci]  = *(ptr + 2) + 256 * (*(ptr + 3)); /* in unit of 32-us*/
+ 					ptr += 4; /* point to next AC*/
+ 				}
+-			} else if (NdisEqualMemory(pEid->Octet, WME_INFO_ELEM, 6) && (pEid->Len == 7)) {
++			} else if ((pEid->Len == 7) && NdisEqualMemory(pEid->Octet, WME_INFO_ELEM, 6)) {
+ 				/* parsing EDCA parameters*/
+ 				SET_WMM_CAPS_EXIST(cmm_ies->ie_exists);
+ 				ie_list->EdcaParm.bValid          = TRUE;
+diff --git a/mt_wifi/embedded/mgmt/bss_ops.c b/mt_wifi/embedded/mgmt/bss_ops.c
+index 80c34b92d701f69f0e5612e9e2a67e3d9b30a592..3cc5b824b0ff0a5da95e16a2ee0c34c7c57d7103 100644
+--- a/mt_wifi/embedded/mgmt/bss_ops.c
++++ b/mt_wifi/embedded/mgmt/bss_ops.c
+@@ -873,11 +873,18 @@ VOID BssEntrySet(
+ #endif /* CONFIG_STA_SUPPORT */
+ 		pEid = (PEID_STRUCT) pVIE;
+ 
+-		while ((Length + 2 + (USHORT)pEid->Len) <= LengthVIE) {
++#ifdef CONFIG_OWE_SUPPORT
++		/* Do not retain a previous scan's transition metadata. */
++		pBss->owe_trans_ie_len = 0;
++#endif
++		while (Length <= LengthVIE && LengthVIE - Length >= 2 &&
++		       pEid->Len <= LengthVIE - Length - 2) {
+ #define WPS_AP		0x01
+ 
+ 			switch (pEid->Eid) {
+ 			case IE_WPA:
++				if (pEid->Len < 4)
++					break;
+ 				if (NdisEqualMemory(pEid->Octet, WPS_OUI, 4)
+ #ifdef IWSC_SUPPORT
+ 					|| NdisEqualMemory(pEid->Octet, IWSC_OUI, 4)
+@@ -925,10 +932,15 @@ VOID BssEntrySet(
+ 				}
+ #endif /* MWDS */
+ #ifdef CONFIG_OWE_SUPPORT
+-				 if (NdisEqualMemory(pEid->Octet, OWE_TRANS_OUI, 4)) {
+-					NdisZeroMemory(pBss->owe_trans_ie, MAX_VIE_LEN);
+-					NdisMoveMemory(pBss->owe_trans_ie, pEid->Octet + 4, pEid->Len - 4);
+-					pBss->owe_trans_ie_len = pEid->Len - 4;
++				if (NdisEqualMemory(pEid->Octet, OWE_TRANS_OUI, 4)) {
++					UINT body_len = pEid->Len - 4;
++
++					if (body_len < MAC_ADDR_LEN + 1 ||
++					    body_len > sizeof(pBss->owe_trans_ie))
++						break;
++					NdisZeroMemory(pBss->owe_trans_ie, sizeof(pBss->owe_trans_ie));
++					NdisMoveMemory(pBss->owe_trans_ie, pEid->Octet + 4, body_len);
++					pBss->owe_trans_ie_len = body_len;
+ 				}
+ 				break;
+ #endif
+diff --git a/mt_wifi/embedded/security/owe.c b/mt_wifi/embedded/security/owe.c
+index b0fc2a513221fb9745caaf62e8b7e6dfeeb44eb9..912550112640b6de1ccb434b04ec8f19d09b3103 100644
+--- a/mt_wifi/embedded/security/owe.c
++++ b/mt_wifi/embedded/security/owe.c
+@@ -497,34 +497,28 @@ BOOLEAN extract_pair_owe_bss_info(UCHAR *owe_vendor_ie,
+ 				  UCHAR *pair_ssid_len,
+ 				  UCHAR *pair_ch)
+ {
+-	BOOLEAN ret = TRUE;
+-	BOOLEAN has_band_ch_info = FALSE;
+-	UCHAR local_ssid_len = *(owe_vendor_ie + MAC_ADDR_LEN);
+-	UCHAR ssid_field_len = sizeof(UCHAR);
+-	UCHAR at_least_length = local_ssid_len + MAC_ADDR_LEN + ssid_field_len;
+-	UCHAR *pos = owe_vendor_ie;
+-
+-	/*Sanity check length information*/
+-	if (owe_vendor_ie_len < (local_ssid_len + MAC_ADDR_LEN)) {
+-		ret = FALSE;
+-		goto end;
+-	} else if (owe_vendor_ie_len > at_least_length)
+-		has_band_ch_info = TRUE;/*remain length */
+-
+-	NdisMoveMemory(pair_bssid, pos, MAC_ADDR_LEN);
+-	pos = pos + MAC_ADDR_LEN + ssid_field_len;
+-	NdisMoveMemory(pair_ssid, pos, local_ssid_len);
+-
+-	*pair_ssid_len = local_ssid_len;
+-
+-	if (has_band_ch_info == TRUE) {
+-		pos = pos + local_ssid_len + sizeof(UCHAR);/*parse ch info field*/
+-		/*TODO: sanity check of Operating Class and CH???? */
+-		*pair_ch = *pos;
+-	}
++	const UINT fixed = MAC_ADDR_LEN + 1;
++	UINT used;
++	UCHAR size;
+ 
+-end:
+-	return ret;
++	if (!owe_vendor_ie || !pair_bssid || !pair_ssid || !pair_ssid_len ||
++	    !pair_ch || owe_vendor_ie_len < fixed)
++		return FALSE;
++
++	size = owe_vendor_ie[MAC_ADDR_LEN];
++	used = fixed + size;
++	if (size > MAX_LEN_OF_SSID || used > owe_vendor_ie_len)
++		return FALSE;
++
++	/* Operating class and channel, when present, form a pair. */
++	if (owe_vendor_ie_len - used == 1)
++		return FALSE;
++
++	NdisMoveMemory(pair_bssid, owe_vendor_ie, MAC_ADDR_LEN);
++	NdisMoveMemory(pair_ssid, owe_vendor_ie + fixed, size);
++	*pair_ssid_len = size;
++	*pair_ch = (owe_vendor_ie_len > used) ? owe_vendor_ie[used + 1] : 0;
++	return TRUE;
+ }
+ 
+ #ifdef CONFIG_STA_SUPPORT
+diff --git a/mt_wifi/embedded/sta/sta.c b/mt_wifi/embedded/sta/sta.c
+index 1daaa9dca80734b5dcf61f079a8e562bda6222ac..e475d593604f4883f7f021235622dcd11636a1f3 100644
+--- a/mt_wifi/embedded/sta/sta.c
++++ b/mt_wifi/embedded/sta/sta.c
+@@ -4083,7 +4083,12 @@ BOOLEAN sta_handle_owe_trans(
+ 		UCHAR pair_ssid[MAX_LEN_OF_SSID] = {0};
+ 		UCHAR pair_band = 0;
+ 		UCHAR pair_ssid_len = 0;
+-		extract_pair_owe_bss_info(pInBss->owe_trans_ie, pInBss->owe_trans_ie_len, pair_bssid, pair_ssid, &pair_ssid_len, &pair_ch);
++		/* TRUE tells the sync caller to stop processing this candidate. */
++		if (pInBss->owe_trans_ie_len > 255 ||
++		    !extract_pair_owe_bss_info(pInBss->owe_trans_ie,
++					       (UCHAR)pInBss->owe_trans_ie_len,
++					       pair_bssid, pair_ssid, &pair_ssid_len, &pair_ch))
++			return TRUE;
+ 		if (pInBss->RsnIE.IELen == 0) {
+ 			if ((wlan_config_get_ch_band(&pStaCfg->wdev) == CMD_CH_BAND_24G) ||
+ 				(wlan_config_get_ch_band(&pStaCfg->wdev) == CMD_CH_BAND_5G)) {

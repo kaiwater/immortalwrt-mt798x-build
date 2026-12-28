@@ -1,4 +1,4 @@
-# mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005 + v1.2-rc1 9006–9009 + v1.2-rc3 9010）
+# mt_wifi 7.6.7.3 补丁（本地基线 8001 + RC2 9001/9002 + v1.1 9004/9005 + v1.2-rc1 9006–9009 + v1.2-rc3 9010 + v1.3-test 9011）
 
 这些补丁随 `kaiwater/immortalwrt-mt798x-build` 发布。工作流在克隆
 `chasey-dev/immortalwrt-mt798x-rebase` 25.12 后运行
@@ -24,6 +24,7 @@
 | `9008-mtwifi-ap-preserve-foreign-bss.patch` | 跨 BSS 关联保留原 station 状态，不删除也不主动断开 |
 | `9009-mtwifi-sae-bound-assoc.patch` | 原生 SAE 关联绑定同一 BSS/MAC/代次/PMK 的 SAE 事务 |
 | `9010-mtwifi-sae-reclaim-fastpath.patch` | 9003 v3 SAE 回收快路径：统一 `destroying`/`pending_reclaim` 计数、跳过低负载全表扫描、保留 9009 严格关联绑定（按 RC2 基线应用） |
+| `9011-mtwifi-owe-transition-bounds.patch` | v1.3-test：OWE Transition 信息接收边界加固（扫描 IE 长度、BSS 过渡缓存、STA 配对解析；不改变 9007/9009/9010 策略） |
 
 手动作业：
 
@@ -60,5 +61,11 @@ v1.2-rc2/rc3 来源：`kaiwater/immortalwrt-mt798x-rebase`
 `6.12.122`、Dropbear `2026.95-r2`、MT7981 firmware `20261117`）。
 RC3 追加 `9010-mtwifi-sae-reclaim-fastpath.patch`（9003 v3），排在 9009
 之后应用，保持 `sae_assoc_matches()` 严格代次绑定不变。
+
+v1.3-test 追加 `9011-mtwifi-owe-transition-bounds.patch`，在保留 044–064、
+8001、9001/9002、9004–9010 的基础上增加扫描/STA 路径的 OWE Transition
+边界检查；并新增 `scripts/verify-mt7981-release.sh` 校验 MT7981 7673 +
+20261117 firmware 与 9011 摘要（构建完整性检查，不等同于 MCU 固件签名）。
+该补丁为测试候选，未宣称关闭全部公开审计项。
 
 公开测试过程与 issue 文档：`docs/issues-public/README.md`。
