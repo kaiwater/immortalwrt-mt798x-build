@@ -59,7 +59,7 @@ jobs:
         if: steps.check.outputs.need_build == 'true'
         run: |
           sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
-          sudo -E apt -yqq install dos2unix libfuse-dev ccache
+          sudo -E apt -yqq install dos2unix libfuse-dev ccache u-boot-tools squashfs-tools
           sudo -E apt -yqq autoremove --purge
           sudo -E apt -yqq autoclean
           sudo -E apt -yqq clean
@@ -215,6 +215,12 @@ jobs:
           # 删除 packages 目录（不需要上传）
           rm -rf bin/targets/mediatek/filogic/packages
           cp .config bin/targets/mediatek/filogic/config.txt
+
+      - name: Verify final MT7981 images
+        if: success() && steps.check.outputs.need_build == 'true'
+        run: |
+          python3 scripts/verify-mt7981-image.py openwrt
+          python3 scripts/selftest-verify-mt7981-image.py scripts/verify-mt7981-image.py openwrt
 
       # dl/ 和 .ccache 在失败时也保存：修复后的下一次构建可以直接接力
       - name: Save downloads

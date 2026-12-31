@@ -1,0 +1,39 @@
+diff --git a/mt_wifi/embedded/common/cmm_sanity.c b/mt_wifi/embedded/common/cmm_sanity.c
+--- a/mt_wifi/embedded/common/cmm_sanity.c
++++ b/mt_wifi/embedded/common/cmm_sanity.c
+@@ -25,6 +25,10 @@
+ 	John Chang  2004-09-01      add WMM support
+ */
+ #include "rt_config.h"
++#ifdef DBG
++#include <linux/ratelimit.h>
++#include <linux/atomic.h>
++#endif
+ #ifdef DOT11R_FT_SUPPORT
+ #include "ft.h"
+ #include "ft_cmm.h"
+@@ -262,7 +266,23 @@
+ 	 */
+ 	if (pAddFrame->StatusCode == MLME_SUCCESS &&
+ 	    pAddFrame->BaParm.BufSize == 0) {
+-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR, "illegal BA buffer size = %d\n", pAddFrame->BaParm.BufSize);
++#ifdef DBG
++		static DEFINE_RATELIMIT_STATE(ba_sanity_rl, 30 * HZ, 2);
++		static atomic_t ba_sanity_suppressed = ATOMIC_INIT(0);
++
++		if (((0x1 << DBG_CAT_PROTO) & DebugCategory) &&
++		    (CATPROTO_BA & DebugSubCategory[DBG_LVL_ERROR][DBG_CAT_PROTO])) {
++			if (___ratelimit(&ba_sanity_rl, __func__)) {
++				int suppressed = atomic_xchg(&ba_sanity_suppressed, 0);
++
++				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
++					 "illegal BA buffer size = %d (suppressed=%d)\n",
++					 pAddFrame->BaParm.BufSize, suppressed);
++			} else {
++				atomic_inc(&ba_sanity_suppressed);
++			}
++		}
++#endif
+ 		return FALSE;
+ 	}
+ 

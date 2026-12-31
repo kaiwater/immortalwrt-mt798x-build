@@ -69,3 +69,12 @@ v1.3-test 追加 `9011-mtwifi-owe-transition-bounds.patch`，在保留 044–064
 该补丁为测试候选，未宣称关闭全部公开审计项。
 
 公开测试过程与 issue 文档：`docs/issues-public/README.md`。
+
+v1.3 final-rc1 来源：`kaiwater/immortalwrt-mt798x-rebase`
+`25.12-accept-v1.3-test` @ `1e1ed3aa20cdcc01cc2c0cdd1a9d765a6d5eb070`
+（含 9011）叠加本仓库 `9013-mtwifi-addba-decline-handling.patch`
+（BA Response 拒绝路径：`BufSize==0` 校验限定到成功状态，Status=1/37 拒绝走既有退避/清理路径）与
+`9014-mtwifi-ratelimit-ba-sanity-log.patch`（30s/2 burst 限速并输出 suppressed 计数）；
+共 78 个 `patches-7673` 补丁，不含临时 9902 诊断补丁。新增 9012b
+`scripts/verify-mt7981-image.py` 与负向自测脚本，在 RAX3000M/Me 与 WR30U
+工作流构建后校验实际交付镜像（6 个 profile）。

@@ -19,7 +19,7 @@ jobs:
       - name: Build firmware
         run: |
           sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
-          sudo -E apt -yqq install dos2unix libfuse-dev
+          sudo -E apt -yqq install dos2unix libfuse-dev u-boot-tools squashfs-tools
           sudo -E apt -yqq autoremove --purge
           sudo -E apt -yqq autoclean
           sudo -E apt -yqq clean
@@ -56,6 +56,11 @@ jobs:
           make -j"$(nproc)"
 
           rm -rf bin/targets/mediatek/filogic/packages
+
+      - name: Verify final MT7981 images
+        run: |
+          python3 scripts/verify-mt7981-image.py openwrt
+          python3 scripts/selftest-verify-mt7981-image.py scripts/verify-mt7981-image.py openwrt
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
